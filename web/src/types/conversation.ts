@@ -1,0 +1,28 @@
+export type ConversationStatus = 'bot' | 'open' | 'employee' | 'closed';
+
+export interface Conversation {
+  id: string;
+  user_id: string;
+  enterprise_id: string;
+  title: string | null;
+  status: ConversationStatus;
+  created_at: string;
+  updated_at: string;
+  last_user_message_at?: string | null;
+  creator_email?: string;
+  assigned_employee_id?: string | null;
+  assigned_employee_email?: string | null;
+}
+
+export interface ConversationUpdateRequest {
+  title?: string | null;
+  status?: ConversationStatus | null;
+}
+
+export interface ConversationListResponse {
+  conversations: Conversation[];
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+}

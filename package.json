@@ -1,0 +1,19 @@
+{
+  "name": "eurobot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EuroBot monorepo root. Not an npm workspaces root - api/, web/ and landing-page/ are independent projects with their own lockfiles. This package exists only to host the shared husky git hooks and a few convenience aliases.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "dev:web": "npm --prefix web run dev",
+    "dev:landing": "npm --prefix landing-page run dev",
+    "lint": "npm --prefix web run lint && npm --prefix landing-page run lint",
+    "format:check": "npm --prefix web run format:check && npm --prefix landing-page run format:check"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

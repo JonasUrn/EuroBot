@@ -1,0 +1,66 @@
+# Local development stack for the EuroBot API.
+#
+# Run from this directory:  cd api && docker compose up
+#
+# Ports on the host:
+#   8000  -> api    (container listens on 80, matching the production image)
+#   27017 -> mongo
+#   8001  -> chroma (container listens on 8000)
+name: eurobot
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:80"
+    env_file:
+      # required: false so a fresh clone without .env fails with a clear
+      # application-level config error instead of an opaque Compose error.
+      # Create it with `make setup` (copies example.env).
+      - path: .env
+        required: false
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+    # Dev-only override. The image's CMD runs uvicorn without --reload; without
+    # this the `.:/code` bind mount below has no effect and edits are ignored
+    # until a rebuild. The Dockerfile CMD is left untouched so production images
+    # are unaffected.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 80 --reload
+    volumes:
+      - .:/code
+    depends_on:
+      mongo:
+        condition: service_healthy
+      # chroma has no healthcheck: the chromadb/chroma image is not guaranteed
+      # to ship curl/wget, so a heartbeat probe risks never going healthy and
+      # deadlocking startup. Plain start-order dependency instead.
+      chroma:
+        condition: service_started
+
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config_data:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  chroma:
+    image: chromadb/chroma:latest
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/data
+
+volumes:
+  mongo_data:
+  mongo_config_data:
+  chroma_data:

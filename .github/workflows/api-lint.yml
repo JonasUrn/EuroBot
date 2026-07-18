@@ -1,0 +1,45 @@
+# ============================================================================
+# DISABLED - see .github/workflows/README.md
+#
+# Original triggers:
+#   on:
+#     push:         { branches: [main] }
+#     pull_request: { branches: [main] }
+#     workflow_dispatch:
+#
+# To re-enable: restore the block above and delete the `if: false` line.
+# Consider adding `paths: [api/**]` so backend lint does not fire on
+# frontend-only commits.
+# ============================================================================
+name: API Lint
+
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  lint:
+    if: false
+    name: Ruff
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ruff
+        run: pip install ruff>=0.9.0
+
+      - name: Run Ruff lint
+        run: ruff check app tests
+
+      - name: Run Ruff format check
+        run: ruff format app tests --check

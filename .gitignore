@@ -1,0 +1,59 @@
+# Root .gitignore - GLOBAL PATTERNS ONLY.
+#
+# Deliberately minimal. Each project keeps its own .gitignore scoped to its own
+# directory:
+#     api/.gitignore           (GitHub Python template)
+#     web/.gitignore           (create-next-app template)
+#     landing-page/.gitignore  (create-next-app template)
+#
+# Do NOT merge those files up into this one. Two ways that breaks:
+#
+#  1. The Python template contains unanchored patterns - lib/, build/, dist/,
+#     var/, target/, env/. At the repo root those match ANY directory at ANY
+#     depth, so they would silently ignore real frontend source and build
+#     output. Scoped to api/, they are harmless.
+#  2. The Next templates use root-anchored patterns - /node_modules, /.next,
+#     /out. Hoisted here, the leading slash pins them to the repo root and they
+#     would stop matching web/node_modules and landing-page/.next entirely.
+#
+# Keeping them nested makes each one correct within its own scope.
+
+# --- secrets -----------------------------------------------------------------
+# Belt and braces: the sub-gitignores already cover these, but a root rule means
+# a stray env file in a new directory is ignored by default rather than by luck.
+.env
+.env.*
+!.env.example
+!example.env
+
+# --- agent / assistant tooling ----------------------------------------------
+# .codex/ in particular: the source repos each carried a .codex/ skill package
+# containing a plaintext API key. Untracked there, and it must stay untracked.
+.codex/
+.claude/
+.cursor/
+.aider*
+
+# --- editors & OS ------------------------------------------------------------
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- python bytecode ---------------------------------------------------------
+# api/.gitignore covers api/. This catches Python run anywhere else in the repo,
+# e.g. the diagram generators in docs/diagrams/.
+__pycache__/
+*.py[cod]
+
+# --- logs --------------------------------------------------------------------
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# --- root-level node_modules (husky lives here) ------------------------------
+/node_modules

@@ -1,0 +1,16 @@
+# Monorepo pre-commit hook.
+#
+# Husky lives at the repo root because that is where .git is. lint-staged is run
+# once per frontend package so it picks up that package's own lint-staged config
+# and its local eslint/prettier binaries.
+#
+# Each block is skipped when the package has not been installed yet, so a fresh
+# clone that has only run `make install-api` can still commit.
+
+if [ -d web/node_modules ]; then
+  (cd web && npx lint-staged)
+fi
+
+if [ -d landing-page/node_modules ]; then
+  (cd landing-page && npx lint-staged)
+fi

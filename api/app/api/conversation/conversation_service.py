@@ -1,0 +1,409 @@
+import logging
+import random
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import Depends, HTTPException
+
+from app.api.conversation.chat_message_repository import ChatMessageRepository
+from app.api.conversation.conversation_models import (
+    ConversationListResponse,
+    ConversationMode,
+    ConversationResponse,
+    ConversationStatus,
+    ConversationUpdate,
+)
+from app.api.conversation.conversation_repository import ConversationRepository
+from app.api.conversation.enterprise_events_manager import (
+    manager as enterprise_events_manager,
+)
+from app.api.conversation.websocket_manager import manager
+from app.api.enterprise_settings.models import DefaultLanguage
+from app.api.enterprise_settings.service import OrgSettingsService
+from app.api.infrastructure.langchain.config import LangChainConfig
+from app.api.notifications.models import NotificationType
+from app.api.notifications.service import NotificationService
+from app.api.user.service import UserService
+
+logger = logging.getLogger(__name__)
+
+
+class ConversationService:
+    def __init__(
+        self,
+        repository: Annotated[ConversationRepository, Depends()],
+        message_repository: Annotated[ChatMessageRepository, Depends()],
+        user_service: Annotated[UserService, Depends()],
+        notification_service: Annotated[NotificationService, Depends()],
+        org_settings_service: Annotated[OrgSettingsService, Depends()],
+    ):
+        self.repository = repository
+        self.message_repository = message_repository
+        self.user_service = user_service
+        self.notification_service = notification_service
+        self.org_settings_service = org_settings_service
+
+    async def create(
+        self,
+        user_id: str,
+        enterprise_id: str,
+        mode: ConversationMode = ConversationMode.CUSTOMER,
+    ) -> ConversationResponse:
+        now = datetime.now(UTC)
+        user = await self.user_service.get_by_id(user_id)
+        conversation_dict = {
+            "user_id": user_id,
+            "enterprise_id": enterprise_id,
+            "mode": mode.value,
+            "creator_email": user.email if user else None,
+            "title": None,
+            "status": ConversationStatus.BOT.value,
+            "created_at": now,
+            "updated_at": now,
+            "last_user_message_at": None,
+        }
+        result = await self.repository.create(conversation_dict)
+
+        if mode == ConversationMode.CUSTOMER:
+            greeting = await self._get_initial_greeting(enterprise_id)
+            try:
+                await self.message_repository.create(
+                    {
+                        "conversation_id": result["id"],
+                        "enterprise_id": enterprise_id,
+                        "role": "assistant",
+                        "content": greeting,
+                        "response_type": "neutral",
+                        "total_tokens": None,
+                        "created_at": now,
+                    }
+                )
+            except Exception as e:
+                logger.warning("Failed to save greeting message: %s", e)
+
+        conversation_response = self._to_response(result)
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            enterprise_id,
+        )
+        return conversation_response
+
+    async def _get_initial_greeting(self, enterprise_id: str) -> str:
+        language = DefaultLanguage.ENGLISH
+        try:
+            settings = await self.org_settings_service.get_by_enterprise_id(
+                enterprise_id
+            )
+            language = settings.default_language
+        except Exception as e:
+            logger.warning("Failed to load default language for greeting: %s", e)
+
+        messages = LangChainConfig.GREETING_MESSAGES_BY_LANGUAGE.get(
+            language.value, LangChainConfig.GREETING_MESSAGES
+        )
+        return random.choice(messages)
+
+    async def get_by_id(self, conversation_id: str) -> ConversationResponse | None:
+        result = await self.repository.get_by_id(conversation_id)
+        if result:
+            return self._to_response(result)
+        return None
+
+    async def list_conversations(
+        self,
+        user_id: str,
+        page: int = 1,
+        page_size: int = 20,
+        status: ConversationStatus | None = None,
+        mode: ConversationMode | None = None,
+    ) -> ConversationListResponse:
+        skip = (page - 1) * page_size
+        status_value = status.value if status else None
+        mode_value = mode.value if mode else None
+
+        conversations, total = await self.repository.get_by_user(
+            user_id=user_id,
+            status=status_value,
+            mode=mode_value,
+            skip=skip,
+            limit=page_size,
+        )
+
+        return ConversationListResponse(
+            conversations=[self._to_response(c) for c in conversations],
+            total=total,
+            page=page,
+            page_size=page_size,
+            has_more=(skip + len(conversations)) < total,
+        )
+
+    async def update(
+        self, conversation_id: str, data: ConversationUpdate
+    ) -> ConversationResponse | None:
+        update_dict = {}
+        if data.title is not None:
+            update_dict["title"] = data.title
+        if not update_dict:
+            return await self.get_by_id(conversation_id)
+
+        update_dict["updated_at"] = datetime.now(UTC)
+        result = await self.repository.update(conversation_id, update_dict)
+        if result:
+            return self._to_response(result)
+        return None
+
+    async def delete(self, conversation_id: str) -> bool:
+        await self.message_repository.delete_by_conversation(conversation_id)
+        return await self.repository.delete(conversation_id)
+
+    async def list_org_conversations(
+        self,
+        enterprise_id: str,
+        page: int = 1,
+        page_size: int = 20,
+        status: ConversationStatus | None = None,
+        mode: ConversationMode | None = ConversationMode.CUSTOMER,
+    ) -> ConversationListResponse:
+        skip = (page - 1) * page_size
+        status_value = status.value if status else None
+        mode_value = mode.value if mode else None
+
+        conversations, total = await self.repository.get_by_enterprise(
+            enterprise_id=enterprise_id,
+            status=status_value,
+            mode=mode_value,
+            skip=skip,
+            limit=page_size,
+        )
+
+        return ConversationListResponse(
+            conversations=[self._to_response(c) for c in conversations],
+            total=total,
+            page=page,
+            page_size=page_size,
+            has_more=(skip + len(conversations)) < total,
+        )
+
+    async def open(self, conversation_id: str, user_id: str) -> ConversationResponse:
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation["user_id"] != user_id:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        if conversation["status"] == ConversationStatus.CLOSED.value:
+            raise HTTPException(
+                status_code=409, detail="Cannot reopen a closed conversation"
+            )
+        if conversation["status"] == ConversationStatus.EMPLOYEE.value:
+            raise HTTPException(
+                status_code=409,
+                detail="Conversation is already handled by an employee",
+            )
+        if conversation["status"] == ConversationStatus.OPEN.value:
+            return self._to_response(conversation)
+        now = datetime.now(UTC)
+        result = await self.repository.update(
+            conversation_id,
+            {
+                "status": ConversationStatus.OPEN.value,
+                "updated_at": now,
+                "last_user_message_at": now,
+            },
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        conversation_response = self._to_response(result)
+        await manager.broadcast(
+            {"type": "status_change", "status": ConversationStatus.OPEN.value},
+            conversation_id,
+        )
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+        await self.notification_service.notify_new_ticket(
+            enterprise_id=conversation_response.enterprise_id,
+            conversation_id=conversation_response.id,
+            preview_text=f"New support request from {conversation_response.creator_email or 'a customer'}",
+        )
+        return conversation_response
+
+    async def assign(
+        self,
+        conversation_id: str,
+        employee_id: str,
+        employee_email: str | None,
+        employee_enterprise_id: str,
+    ) -> ConversationResponse:
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation["enterprise_id"] != employee_enterprise_id:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        if conversation["status"] != ConversationStatus.OPEN.value:
+            raise HTTPException(
+                status_code=409, detail="Only open conversations can be assigned"
+            )
+        if conversation.get("assigned_employee_id"):
+            raise HTTPException(status_code=409, detail="Conversation already assigned")
+
+        result = await self.repository.assign(
+            conversation_id, employee_id, employee_email
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        conversation_response = self._to_response(result)
+        await manager.broadcast(
+            {"type": "status_change", "status": ConversationStatus.EMPLOYEE.value},
+            conversation_id,
+        )
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+        await self.notification_service.notify_user(
+            user_id=employee_id,
+            enterprise_id=conversation_response.enterprise_id,
+            notification_type=NotificationType.ASSIGNED,
+            conversation_id=conversation_response.id,
+            preview_text=f"You were assigned a ticket from {conversation_response.creator_email or 'a customer'}",
+        )
+        return conversation_response
+
+    async def unassign(
+        self, conversation_id: str, employee_id: str
+    ) -> ConversationResponse:
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation.get("assigned_employee_id") != employee_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the assigned employee can unassign this conversation",
+            )
+        if conversation["status"] == ConversationStatus.CLOSED.value:
+            raise HTTPException(
+                status_code=409, detail="Cannot unassign a closed conversation"
+            )
+
+        result = await self.repository.unassign(conversation_id)
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        system_message_content = (
+            "This specialist is no longer available. "
+            "Please wait for another specialist to assist you."
+        )
+        system_message = None
+        try:
+            system_message = await self.message_repository.create(
+                {
+                    "conversation_id": conversation_id,
+                    "enterprise_id": conversation["enterprise_id"],
+                    "role": "assistant",
+                    "content": system_message_content,
+                    "response_type": "neutral",
+                    "total_tokens": None,
+                    "created_at": datetime.now(UTC),
+                }
+            )
+        except Exception as e:
+            logger.warning("Failed to save unassign system message: %s", e)
+
+        conversation_response = self._to_response(result)
+        await manager.broadcast(
+            {
+                "type": "message",
+                "role": "assistant",
+                "content": system_message_content,
+                "id": system_message["id"] if system_message else None,
+                "conversation_id": conversation_id,
+                "enterprise_id": conversation["enterprise_id"],
+                "created_at": (
+                    system_message["created_at"].isoformat()
+                    if system_message and system_message.get("created_at")
+                    else datetime.now(UTC).isoformat()
+                ),
+            },
+            conversation_id,
+        )
+
+        await manager.broadcast(
+            {"type": "status_change", "status": ConversationStatus.OPEN.value},
+            conversation_id,
+        )
+
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+
+        return conversation_response
+
+    async def close(
+        self, conversation_id: str, employee_id: str
+    ) -> ConversationResponse:
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation.get("assigned_employee_id") != employee_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the assigned employee can close this conversation",
+            )
+        if conversation["status"] == ConversationStatus.CLOSED.value:
+            return self._to_response(conversation)
+
+        result = await self.repository.update(
+            conversation_id,
+            {
+                "status": ConversationStatus.CLOSED.value,
+                "updated_at": datetime.now(UTC),
+            },
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        conversation_response = self._to_response(result)
+        await manager.broadcast(
+            {"type": "status_change", "status": ConversationStatus.CLOSED.value},
+            conversation_id,
+        )
+
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+
+        return conversation_response
+
+    def _to_response(self, data: dict) -> ConversationResponse:
+        return ConversationResponse(
+            id=data["id"],
+            user_id=data["user_id"],
+            enterprise_id=data["enterprise_id"],
+            mode=ConversationMode(data.get("mode", ConversationMode.CUSTOMER.value)),
+            creator_email=data.get("creator_email"),
+            title=data.get("title"),
+            status=ConversationStatus(data["status"]),
+            assigned_employee_id=data.get("assigned_employee_id"),
+            assigned_employee_email=data.get("assigned_employee_email"),
+            created_at=data["created_at"],
+            updated_at=data["updated_at"],
+            last_user_message_at=data.get("last_user_message_at"),
+        )

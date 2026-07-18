@@ -1,0 +1,49 @@
+# ============================================================================
+# DISABLED - see .github/workflows/README.md
+#
+# Original triggers:
+#   on:
+#     push:         { branches: [main] }
+#     pull_request: { branches: [main] }
+#
+# To re-enable: restore the block above and delete the `if: false` line.
+#
+# Two monorepo fixes already applied: `working-directory: web`, and
+# `cache-dependency-path` now points at web/package-lock.json. When re-enabling,
+# add `paths: [web/**]` to the triggers - this workflow previously had no path
+# filter at all and would fire on backend-only commits.
+# ============================================================================
+name: Web Lint
+
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  lint:
+    if: false
+    name: ESLint and Prettier
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npx eslint src
+
+      - name: Run Prettier
+        run: npx prettier --check src

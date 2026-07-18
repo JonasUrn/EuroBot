@@ -1,0 +1,105 @@
+# ============================================================================
+# DISABLED - see .github/workflows/README.md
+#
+# This workflow was already workflow_dispatch-only, so the triggers are
+# unchanged. What changed is that every job now carries `if: false`.
+#
+# Three of the four jobs HAD their own `if:` conditions, which `if: false`
+# has replaced. Restore these exact expressions when re-enabling:
+#
+#   test:                        (no condition)
+#   build-and-push-dockerhub:    if: github.ref == 'refs/heads/main'
+#   deploy-to-render:            if: github.ref == 'refs/heads/main' && vars.USE_RENDER_DEPLOYMENT == 'true'
+#   deploy-to-azure:             if: github.ref == 'refs/heads/main' && vars.USE_RENDER_DEPLOYMENT == 'false'
+#
+# The jobs form a `needs:` chain, so every one must be un-gated together.
+# ============================================================================
+name: Build, Push, and Deploy
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  test:
+    if: false
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest --tb=short -v
+        env:
+          ENVIRONMENT: test
+          MONGODB_URI: mongodb://localhost:27017
+          DATABASE_NAME: cs_support_bot_test
+
+  build-and-push-dockerhub:
+    needs: test
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract Metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/cs-support-bot
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha
+
+      - name: Build and Push
+        uses: docker/build-push-action@v5
+        with:
+          # Monorepo: build context is api/, not the repo root.
+          context: ./api
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-to-render:
+    needs: build-and-push-dockerhub
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook
+        run: |
+          curl -f "${{ secrets.RENDER_DEPLOY_HOOK }}&imgURL=docker.io/${{ secrets.DOCKERHUB_USERNAME }}/cs-support-bot:latest"
+
+  deploy-to-azure:
+    needs: build-and-push-dockerhub
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: cs-support-bot-api
+          images: 'docker.io/${{ secrets.DOCKERHUB_USERNAME }}/cs-support-bot:latest'

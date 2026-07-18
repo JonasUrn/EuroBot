@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Widget Test Page</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        background: #f8fafc;
+        color: #1e293b;
+      }
+
+      header {
+        background: #1e293b;
+        color: white;
+        padding: 16px 32px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header h1 {
+        font-size: 18px;
+        font-weight: 600;
+      }
+      header span {
+        font-size: 12px;
+        color: #94a3b8;
+        border: 1px solid #334155;
+        padding: 2px 8px;
+        border-radius: 4px;
+      }
+
+      main {
+        max-width: 900px;
+        margin: 48px auto;
+        padding: 0 24px;
+      }
+      h2 {
+        font-size: 22px;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 8px;
+      }
+      p {
+        color: #64748b;
+        line-height: 1.6;
+        margin-bottom: 16px;
+      }
+
+      .card {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 24px;
+      }
+      .card h3 {
+        font-size: 15px;
+        font-weight: 600;
+        margin-bottom: 12px;
+        color: #0f172a;
+      }
+      .card p {
+        margin-bottom: 0;
+        font-size: 14px;
+      }
+
+      .checklist {
+        list-style: none;
+        padding: 0;
+      }
+      .checklist li {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 14px;
+        color: #374151;
+        padding: 8px 0;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .checklist li:last-child {
+        border-bottom: none;
+      }
+      .checklist .num {
+        background: #eef2ff;
+        color: #5864f2;
+        font-weight: 700;
+        font-size: 12px;
+        min-width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .checklist strong {
+        display: block;
+        margin-bottom: 2px;
+      }
+      .checklist small {
+        color: #94a3b8;
+      }
+
+      code {
+        background: #f1f5f9;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-family: monospace;
+      }
+
+      .badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .badge-green {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .badge-blue {
+        background: #dbeafe;
+        color: #1e40af;
+      }
+      .badge-amber {
+        background: #fef3c7;
+        color: #92400e;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Acme Corp — Support Demo</h1>
+      <span>External website simulation</span>
+    </header>
+
+    <main>
+      <h2>Widget Integration Test</h2>
+      <p>
+        This page simulates an external website with the Flowabot widget
+        embedded. The chat button is in the bottom-right corner.
+      </p>
+
+      <div class="card">
+        <h3>Test Checklist</h3>
+        <ul class="checklist">
+          <li>
+            <span class="num">1</span>
+            <div>
+              <strong
+                >Anonymous auth
+                <span class="badge badge-green">automatic</span></strong
+              >
+              <small
+                >Open DevTools → Application → Local Storage. You should see
+                <code>flowabot_widget_token</code> appear after clicking the
+                chat button. Decode it at jwt.io — role should be
+                <code>anonymous</code>.</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">2</span>
+            <div>
+              <strong
+                >Send a message → bot responds
+                <span class="badge badge-blue">streaming</span></strong
+              >
+              <small
+                >Type any question and hit Send. The bot reply should stream in.
+                No "network error".</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">3</span>
+            <div>
+              <strong
+                >Chat history persists on refresh
+                <span class="badge badge-green">localStorage</span></strong
+              >
+              <small
+                >Send a message, then hard-refresh this page (Ctrl+Shift+R). The
+                conversation should reload — same messages, no new anonymous
+                user created.</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">4</span>
+            <div>
+              <strong
+                >New Chat button
+                <span class="badge badge-blue">no double creation</span></strong
+              >
+              <small
+                >Click "New Chat" in the widget header. The old conversation
+                should clear and a new empty one start. Open Network tab — only
+                ONE POST to <code>/conversations</code> should fire (not
+                two).</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">5</span>
+            <div>
+              <strong
+                >No WebSocket reconnect spam
+                <span class="badge badge-green">fixed</span></strong
+              >
+              <small
+                >Open Console. After the widget loads, you should NOT see
+                repeated "WebSocket connection to ... was closed before it was
+                established" errors.</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">6</span>
+            <div>
+              <strong
+                >Employee handoff flow
+                <span class="badge badge-amber"
+                  >requires admin panel</span
+                ></strong
+              >
+              <small
+                >Send a message the bot can't answer (e.g. "I want a refund").
+                Accept the handoff modal. Go to the admin panel → Tickets, open
+                the conversation, assign yourself, and send a reply. The reply
+                should appear in the widget in real time via WebSocket.</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">7</span>
+            <div>
+              <strong
+                >CSS isolation
+                <span class="badge badge-green">shadow DOM</span></strong
+              >
+              <small
+                >The giant red text on this page should NOT appear inside the
+                widget. Open the widget — it should look completely normal
+                (white background, normal font size). Inspect in DevTools:
+                widget lives inside <code>#flowabot-widget</code> →
+                shadow-root.</small
+              >
+            </div>
+          </li>
+          <li>
+            <span class="num">8</span>
+            <div>
+              <strong
+                >Rate limiter
+                <span class="badge badge-amber">backend</span></strong
+              >
+              <small
+                >Open a private window and rapidly refresh this page 11+ times
+                within 60 seconds. The 11th anonymous user creation attempt
+                should return HTTP 429.</small
+              >
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Configuration used on this page</h3>
+        <p>
+          Backend: <code id="be-url"></code> &nbsp;|&nbsp; Enterprise ID:
+          <code id="eid"></code>
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>
+          CSS isolation check — this text belongs on the PAGE, not inside the
+          widget
+        </h3>
+        <p style="font-size: 28px; color: red; font-weight: 900">
+          ✓ This giant red text is intentional. Open the widget and confirm it
+          looks normal inside (no red, no huge fonts). If the widget inherits
+          this style, CSS isolation is broken.
+        </p>
+      </div>
+    </main>
+
+    <script
+      src="/widget.js"
+      data-backend="http://localhost:8000"
+      data-enterprise-id="69dbe09eb5a2c6fb7bf5c67f"
+    ></script>
+    <script>
+      document.getElementById('be-url').textContent = 'http://localhost:8000';
+      document.getElementById('eid').textContent = '69dbe09eb5a2c6fb7bf5c67f';
+    </script>
+  </body>
+</html>

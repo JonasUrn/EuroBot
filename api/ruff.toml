@@ -1,0 +1,29 @@
+line-length = 88
+indent-width = 4
+target-version = "py312"
+
+exclude = [
+    ".venv",
+    ".git",
+    ".pytest_cache",
+    ".ruff_cache",
+    "__pycache__",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+ignore = ["B008"]
+fixable = ["ALL"]
+unfixable = ["B"]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[lint.isort]
+known-first-party = ["app"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false

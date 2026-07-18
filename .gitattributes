@@ -1,0 +1,25 @@
+# Keep repository text files in LF so Linux CI and Ruff format checks are
+# stable. This is load-bearing, not cosmetic: ruff.toml sets line-ending = "lf",
+# so without this a Windows checkout with CRLF endings fails
+# `ruff format --check` on every file.
+* text=auto eol=lf
+
+# Windows-native scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets - never touch line endings
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+
+# Generated / vendored - collapse in diffs and exclude from language stats.
+# web/public/widget.js is a committed Vite build artifact (see web/README.md).
+web/public/widget.js linguist-generated=true -diff
+package-lock.json linguist-generated=true -diff

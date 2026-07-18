@@ -1,0 +1,7 @@
+# Keep repository text files in LF so Linux CI and Ruff format checks are stable.
+* text=auto eol=lf
+
+# Windows-native scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
