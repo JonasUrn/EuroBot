@@ -4,7 +4,10 @@ from typing import Annotated
 from fastapi import Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.api.conversation.conversation_models import ConversationStatus
+from app.api.conversation.conversation_models import (
+    ConversationScope,
+    ConversationStatus,
+)
 from app.api.infrastructure.database import BaseRepository, get_database
 
 
@@ -44,16 +47,39 @@ class ConversationRepository(BaseRepository):
         enterprise_id: str,
         status: str | None = None,
         mode: str | None = None,
+        scope: str | None = None,
+        employee_id: str | None = None,
         skip: int = 0,
         limit: int = 20,
     ) -> tuple[list[dict], int]:
-        query = {"enterprise_id": enterprise_id}
+        query: dict = {"enterprise_id": enterprise_id}
         if status:
             query["status"] = status
+
+        # Mode and scope both need an $or, so they are combined under $and
+        # rather than one overwriting the other.
+        clauses: list[dict] = []
         if mode == "customer":
-            query["$or"] = [{"mode": "customer"}, {"mode": {"$exists": False}}]
+            clauses.append(
+                {"$or": [{"mode": "customer"}, {"mode": {"$exists": False}}]}
+            )
         elif mode:
             query["mode"] = mode
+
+        if scope == ConversationScope.MINE.value:
+            clauses.append({"assigned_employee_id": employee_id})
+        elif scope == ConversationScope.MINE_OR_UNASSIGNED.value:
+            clauses.append(
+                {
+                    "$or": [
+                        {"assigned_employee_id": employee_id},
+                        {"assigned_employee_id": None},
+                    ]
+                }
+            )
+
+        if clauses:
+            query["$and"] = clauses
 
         if status == ConversationStatus.OPEN.value:
             sort_field, sort_order = "last_user_message_at", 1

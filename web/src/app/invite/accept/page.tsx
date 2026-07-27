@@ -49,12 +49,12 @@ function AcceptInviteContent() {
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
         <div>
-          <label htmlFor="password" className="block text-sm font-medium mb-2">
+          <label htmlFor="password" className="mb-1.5 block text-[12.5px] font-semibold">
             New password
           </label>
           <Input
@@ -67,16 +67,16 @@ function AcceptInviteContent() {
             required
           />
         </div>
-        <label className="flex items-start gap-3 rounded-lg border border-[#dbe3f4] bg-[#f8fafc] p-3 text-sm text-[#475569]">
+        <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-sunken)] p-3.5 text-[12.5px] leading-[1.55] text-[var(--fg-muted)]">
           <input
             type="checkbox"
             checked={privacyAccepted}
             onChange={(e) => setPrivacyAccepted(e.target.checked)}
-            className="mt-1 h-4 w-4"
+            className="mt-0.5 h-[15px] w-[15px] accent-[var(--indigo)]"
           />
           <span>
             I agree to the demo disclaimer and{' '}
-            <Link href="/privacy" className="text-[#5864f2] font-medium">
+            <Link href="/privacy" className="font-semibold">
               privacy policy
             </Link>
             .
@@ -86,8 +86,8 @@ function AcceptInviteContent() {
           {isSubmitting ? 'Activating...' : 'Activate Account'}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-[#64748b]">
-        <Link href="/" className="text-[#5864f2] hover:underline font-medium">
+      <p className="mt-6 text-[12.5px] text-[var(--fg-subtle)]">
+        <Link href="/" className="font-semibold">
           Back to sign in
         </Link>
       </p>

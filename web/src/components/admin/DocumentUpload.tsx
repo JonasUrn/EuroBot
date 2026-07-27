@@ -8,7 +8,7 @@ import {
   type ChangeEvent,
   type DragEvent,
 } from 'react';
-import { Button, Spinner } from '@/components/ui';
+import { Button, Card, Spinner, Toast } from '@/components/ui';
 import { useAuth } from '@/context';
 import { documentsApi, orgSettingsApi, type UsageSummary } from '@/api';
 import { cn } from '@/lib/cn';
@@ -16,8 +16,6 @@ import { cn } from '@/lib/cn';
 const ACCEPTED_EXTENSIONS = ['.txt', '.pdf', '.docx'];
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const MIN_SPINNER_VISIBLE_MS = 700;
-const MOCK_UPLOAD_SUCCESS_RESPONSE = true;
-const MOCK_INDEXING_SUCCESS_RESPONSE = true;
 
 interface DocumentUploadProps {
   onUploadSuccess: () => void;
@@ -30,13 +28,7 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enterpriseLevel, setEnterpriseLevel] = useState(true);
-  const [isDocumentLoadedSuccessfully, setIsDocumentLoadedSuccessfully] =
-    useState<boolean | null>(null);
-  const [isDocumentIndexedSuccessfully, setIsDocumentIndexedSuccessfully] =
-    useState<boolean | null>(null);
-  const [toastPhase, setToastPhase] = useState<'hidden' | 'visible' | 'exit'>(
-    'hidden'
-  );
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
 
   const loadUsage = useCallback(async () => {
@@ -54,13 +46,16 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
   const validateFile = (file: File): string | null => {
     const extension = '.' + file.name.split('.').pop()?.toLowerCase();
     if (!ACCEPTED_EXTENSIONS.includes(extension)) {
-      return `Invalid file type. Accepted: ${ACCEPTED_EXTENSIONS.join(', ')}`;
+      return `EuroBot can read ${ACCEPTED_EXTENSIONS.join(', ')} files only.`;
     }
     if (file.size > MAX_FILE_SIZE) {
-      return 'File size exceeds 10MB limit';
+      return 'That file is over the 10 MB limit.';
     }
     return null;
   };
+
+  const limitReached =
+    usage?.is_embedding_limit_reached || usage?.is_storage_limit_reached;
 
   const handleUpload = useCallback(
     async (file: File) => {
@@ -68,13 +63,13 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
 
       if (usage?.is_embedding_limit_reached) {
         setError(
-          `The demo embedding credit has been used. Contact ${usage.contact_email} to continue.`
+          `Your reading credit has been used up. Email ${usage.contact_email} to continue.`
         );
         return;
       }
 
       if (usage?.is_storage_limit_reached) {
-        setError('The 40MB demo storage limit has been reached.');
+        setError('Your storage is full — remove a document to add a new one.');
         return;
       }
 
@@ -86,20 +81,18 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
 
       setIsUploading(true);
       setError(null);
-      setIsDocumentLoadedSuccessfully(null);
-      setIsDocumentIndexedSuccessfully(null);
+      setSuccessMessage(null);
       const uploadStartTime = Date.now();
 
       try {
         await documentsApi.upload(file, enterpriseLevel);
-        setIsDocumentLoadedSuccessfully(MOCK_UPLOAD_SUCCESS_RESPONSE);
-        setIsDocumentIndexedSuccessfully(MOCK_INDEXING_SUCCESS_RESPONSE);
+        setSuccessMessage(`${file.name} is uploaded and indexed.`);
         await loadUsage();
         onUploadSuccess();
       } catch (err) {
-        setIsDocumentLoadedSuccessfully(false);
-        setIsDocumentIndexedSuccessfully(false);
-        setError(err instanceof Error ? err.message : 'Upload failed');
+        setError(
+          err instanceof Error ? err.message : 'That upload did not go through.'
+        );
       } finally {
         const elapsed = Date.now() - uploadStartTime;
         if (elapsed < MIN_SPINNER_VISIBLE_MS) {
@@ -145,126 +138,61 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
     [handleUpload]
   );
 
-  const handleButtonClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  useEffect(() => {
-    if (
-      isDocumentLoadedSuccessfully === null ||
-      isDocumentIndexedSuccessfully === null
-    ) {
-      return;
-    }
-
-    setToastPhase('hidden');
-
-    const enterFrame = requestAnimationFrame(() => {
-      setToastPhase('visible');
-    });
-
-    const exitTimer = setTimeout(() => {
-      setToastPhase('exit');
-    }, 3000);
-
-    const hideTimer = setTimeout(() => {
-      setToastPhase('hidden');
-      setIsDocumentLoadedSuccessfully(null);
-      setIsDocumentIndexedSuccessfully(null);
-    }, 3600);
-
-    return () => {
-      cancelAnimationFrame(enterFrame);
-      clearTimeout(exitTimer);
-      clearTimeout(hideTimer);
-    };
-  }, [isDocumentLoadedSuccessfully, isDocumentIndexedSuccessfully]);
-
   return (
-    <div className="rounded-xl border border-[#dbe3f4] bg-white p-6 shadow-sm">
-      {isDocumentLoadedSuccessfully !== null &&
-        isDocumentIndexedSuccessfully !== null && (
-          <div className="fixed top-4 left-1/2 z-50 w-800px -translate-x-1/2">
-            <div
-              className={cn(
-                'rounded-2xl border px-5 py-4 shadow-lg transition-all duration-750 ease-in-out will-change-transform',
-                toastPhase === 'visible' && 'translate-y-0 opacity-100',
-                toastPhase === 'hidden' && '-translate-y-16 opacity-0',
-                toastPhase === 'exit' && '-translate-y-16 opacity-0',
-                isDocumentLoadedSuccessfully && isDocumentIndexedSuccessfully
-                  ? 'border-green-400/70 bg-green-500 text-white'
-                  : 'border-red-400/70 bg-red-500 text-white'
-              )}
-            >
-              <p className="text-base font-semibold">
-                Document Processing Status
-              </p>
-              <p className="mt-2 text-sm">
-                Upload:{' '}
-                {isDocumentLoadedSuccessfully ? 'Successful' : 'Unsuccessful'}
-              </p>
-              <p className="mt-1 text-sm">
-                Indexing:{' '}
-                {isDocumentIndexedSuccessfully ? 'Successful' : 'Unsuccessful'}
-              </p>
-            </div>
-          </div>
-        )}
-
-      <h2 className="text-lg font-semibold text-[#1f2937] mb-4">
-        Upload Document
-      </h2>
+    <Card padding="sm">
+      {successMessage && (
+        <Toast
+          message={successMessage}
+          type="info"
+          onDismiss={() => setSuccessMessage(null)}
+        />
+      )}
 
       <div
-        className={cn(
-          'border-2 border-dashed rounded-lg p-8 text-center transition-colors bg-[#fcfdff]',
-          isDragging
-            ? 'border-[#5864f2] bg-[#eef2ff]'
-            : 'border-[#d1d5db] hover:border-[#5864f2]',
-          isUploading && 'pointer-events-none'
-        )}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
+        className={cn(
+          'rounded-2xl border-[1.5px] border-dashed px-4.5 py-6.5 text-center transition-colors',
+          isDragging
+            ? 'border-[var(--indigo)] bg-[var(--indigo-tint)]'
+            : 'border-[rgba(31,29,26,.16)] bg-[var(--bg-sunken)]',
+          isUploading && 'pointer-events-none'
+        )}
       >
         {isUploading ? (
-          <div className="flex flex-col items-center gap-3">
-            <Spinner size="lg" className="text-[#5864f2]" />
-            <p className="text-[#6b7280] font-medium">Uploading...</p>
+          <div className="flex flex-col items-center gap-3 py-2">
+            <Spinner size="lg" className="text-[var(--indigo)]" />
+            <p className="text-[13px] font-medium text-[var(--fg-muted)]">
+              Reading your document…
+            </p>
           </div>
         ) : (
           <>
-            <svg
-              className="mx-auto h-12 w-12 text-foreground-muted"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.5}
-                d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-              />
-            </svg>
-            <p className="mt-4 text-[#374151] font-medium">
-              Drag and drop a file here, or
+            <div className="mx-auto grid h-[38px] w-[38px] place-items-center rounded-xl bg-[var(--indigo-tint)] text-[var(--indigo)]">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                className="h-[18px] w-[18px]"
+              >
+                <path d="M12 16V4" />
+                <path d="m7 9 5-5 5 5" />
+                <path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3" />
+              </svg>
+            </div>
+            <p className="mt-3 text-[14px] font-semibold">Drop a file here</p>
+            <p className="mt-1 text-[12.5px] text-[var(--fg-subtle)]">
+              PDF, Word or plain text · up to 10 MB
             </p>
             <Button
-              className="mt-3"
-              onClick={handleButtonClick}
-              disabled={
-                isUploading ||
-                usage?.is_embedding_limit_reached ||
-                usage?.is_storage_limit_reached
-              }
+              className="mt-3.5"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={limitReached}
             >
-              Browse Files
+              Choose a file
             </Button>
-            <p className="mt-3 text-sm text-[#6b7280]">
-              Supported: .txt, .pdf, .docx (max 10MB)
-            </p>
           </>
         )}
       </div>
@@ -277,27 +205,31 @@ export function DocumentUpload({ onUploadSuccess }: DocumentUploadProps) {
         className="hidden"
       />
 
-      <div className="mt-4 flex items-center gap-3">
-        <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={enterpriseLevel}
-            onChange={(e) => setEnterpriseLevel(e.target.checked)}
-            className="w-4 h-4 rounded border-border bg-background-secondary text-primary focus:ring-primary"
-          />
-          Enterprise-wide document (available to all users)
-        </label>
-      </div>
+      <label className="mt-3.5 flex cursor-pointer items-start gap-2.5">
+        <input
+          type="checkbox"
+          checked={enterpriseLevel}
+          onChange={(e) => setEnterpriseLevel(e.target.checked)}
+          className="mt-0.5 h-[15px] w-[15px] accent-[var(--indigo)]"
+        />
+        <span className="text-[12.5px] leading-[1.5] text-[var(--fg-muted)]">
+          Let everyone in the company use this document. Uncheck to keep it to
+          yourself while you check it.
+        </span>
+      </label>
 
-      {error && <p className="mt-4 text-sm text-red-500">{error}</p>}
-      {(usage?.is_embedding_limit_reached ||
-        usage?.is_storage_limit_reached) && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {usage.is_embedding_limit_reached
-            ? `The demo embedding credit has been used. Contact ${usage.contact_email} to continue.`
-            : 'The 40MB demo storage limit has been reached.'}
+      {error && (
+        <p className="mt-3.5 rounded-xl bg-[var(--clay)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
+          {error}
         </p>
       )}
-    </div>
+      {limitReached && !error && (
+        <p className="mt-3.5 rounded-xl bg-[var(--amber)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[#7A5518]">
+          {usage?.is_embedding_limit_reached
+            ? `Your reading credit has been used up. Email ${usage.contact_email} to continue.`
+            : 'Your storage is full — remove a document to add a new one.'}
+        </p>
+      )}
+    </Card>
   );
 }

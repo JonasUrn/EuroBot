@@ -1,115 +1,138 @@
 'use client';
 
+import { Card, Badge } from '@/components/ui';
 import type { UsageSummary } from '@/api';
 
-function money(value: number) {
+export function money(value: number) {
   return `$${value.toFixed(4)}`;
 }
 
-function bytes(value: number) {
-  return `${(value / (1024 * 1024)).toFixed(1)}MB`;
+export function megabytes(value: number) {
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function ProgressRow({
+function Meter({
   label,
-  value,
-  limit,
+  reading,
+  pct,
   danger,
 }: {
   label: string;
-  value: number;
-  limit: number;
+  reading: string;
+  pct: number;
   danger?: boolean;
 }) {
-  const pct = Math.min(100, Math.round((value / limit) * 100));
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between text-sm">
-        <span className="font-medium text-[#1f2937]">{label}</span>
-        <span className="text-[#64748b]">
-          {money(value)} / {money(limit)}
+      <div className="mb-[7px] flex items-baseline justify-between gap-3">
+        <span className="text-[12.5px] font-medium">{label}</span>
+        <span className="font-mono text-[11.5px] text-[var(--fg-subtle)]">
+          {reading}
         </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-[#e5e7eb]">
+      <div className="h-[7px] overflow-hidden rounded-full bg-[var(--grey)]">
         <div
-          className={`h-full rounded-full ${danger ? 'bg-[#dc2626]' : 'bg-[#2563eb]'}`}
-          style={{ width: `${pct}%` }}
+          className="h-full rounded-full"
+          style={{
+            width: `${Math.min(100, Math.max(0, pct))}%`,
+            background: danger ? 'var(--clay-deep)' : 'var(--indigo)',
+          }}
         />
       </div>
     </div>
   );
 }
 
-export function UsageDashboard({ usage }: { usage: UsageSummary }) {
+/**
+ * The three usage bars on their own — the Overview and Settings screens both
+ * render these inside their own card chrome.
+ */
+export function UsageMeters({ usage }: { usage: UsageSummary }) {
   const storageLimit = usage.storage_limit_bytes ?? 0;
-  const storagePct =
-    storageLimit > 0
-      ? Math.min(
-          100,
-          Math.round((usage.storage_used_bytes / storageLimit) * 100)
-        )
-      : 0;
 
   return (
-    <div className="rounded-lg border border-[#dbe3f4] bg-white shadow-sm">
-      <div className="border-b border-[#e5e7eb] px-5 py-4">
-        <h3 className="text-lg font-semibold text-[#111827]">Demo usage</h3>
-        <p className="mt-1 text-sm text-[#64748b]">
-          Estimated usage is provided for demo visibility and may not match
-          final provider billing.
-        </p>
-      </div>
-      <div className="space-y-5 p-5">
-        {usage.plan_type === 'trial' ? (
-          <>
-            <ProgressRow
-              label="Knowledge embedding credit"
-              value={usage.usage_embedding_cost}
-              limit={usage.embedding_limit}
-              danger={usage.is_embedding_limit_reached}
-            />
-            <ProgressRow
-              label="Reply credit"
-              value={usage.usage_reply_cost}
-              limit={usage.reply_limit}
-              danger={usage.is_reply_limit_reached}
-            />
-            {(usage.is_embedding_limit_reached ||
-              usage.is_reply_limit_reached) && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                A demo limit has been reached. Contact {usage.contact_email} to
-                continue.
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <div>
-              <div className="mb-2 flex items-center justify-between text-sm">
-                <span className="font-medium text-[#1f2937]">Storage</span>
-                <span className="text-[#64748b]">
-                  {bytes(usage.storage_used_bytes)} / {bytes(storageLimit)}
-                </span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-[#e5e7eb]">
-                <div
-                  className={`h-full rounded-full ${
-                    usage.is_storage_limit_reached
-                      ? 'bg-[#dc2626]'
-                      : 'bg-[#2563eb]'
-                  }`}
-                  style={{ width: `${storagePct}%` }}
-                />
-              </div>
-            </div>
-            <div className="rounded-lg border border-[#dbe3f4] bg-[#f8fafc] px-3 py-2 text-sm text-[#475569]">
-              Estimated API costs so far: {money(usage.total_cost)}. Your OpenAI
-              key is encrypted and used only for this organization. Set a
-              spending cap in OpenAI before using this demo.
-            </div>
-          </>
-        )}
-      </div>
+    <div className="flex flex-col gap-4">
+      {usage.plan_type === 'trial' && (
+        <>
+          <Meter
+            label="Replies"
+            reading={`${money(usage.usage_reply_cost)} / ${money(usage.reply_limit)}`}
+            pct={(usage.usage_reply_cost / usage.reply_limit) * 100}
+            danger={usage.is_reply_limit_reached}
+          />
+          <Meter
+            label="Reading documents"
+            reading={`${money(usage.usage_embedding_cost)} / ${money(usage.embedding_limit)}`}
+            pct={(usage.usage_embedding_cost / usage.embedding_limit) * 100}
+            danger={usage.is_embedding_limit_reached}
+          />
+        </>
+      )}
+      {storageLimit > 0 ? (
+        <Meter
+          label="Storage"
+          reading={`${megabytes(usage.storage_used_bytes)} / ${megabytes(storageLimit)}`}
+          pct={(usage.storage_used_bytes / storageLimit) * 100}
+          danger={usage.is_storage_limit_reached}
+        />
+      ) : (
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[12.5px] font-medium">Storage</span>
+          <span className="font-mono text-[11.5px] text-[var(--fg-subtle)]">
+            {megabytes(usage.storage_used_bytes)} used
+          </span>
+        </div>
+      )}
     </div>
+  );
+}
+
+export function UsageDashboard({ usage }: { usage: UsageSummary }) {
+  const anyLimitReached =
+    usage.is_embedding_limit_reached ||
+    usage.is_reply_limit_reached ||
+    usage.is_storage_limit_reached;
+
+  return (
+    <Card className="px-5 pt-5 pb-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold">
+          {usage.plan_type === 'trial' ? 'Trial plan' : 'Your own key'}
+        </h2>
+        <Badge variant={usage.plan_type === 'trial' ? 'indigo' : 'sage'}>
+          {usage.plan_type === 'trial' ? 'Demo' : 'Own key'}
+        </Badge>
+      </div>
+      <p className="mt-1.5 mb-4.5 text-[12.5px] text-[var(--fg-subtle)]">
+        Estimated usage, refreshed hourly.
+      </p>
+
+      <UsageMeters usage={usage} />
+
+      {usage.plan_type === 'byok' && (
+        <div className="mt-4.5 flex gap-2.5 rounded-xl bg-[var(--indigo-tint)] px-3.5 py-3">
+          <p className="text-[12.5px] leading-[1.55] text-[var(--indigo-deep)]">
+            Estimated API costs so far: {money(usage.total_cost)}. Your key is
+            stored encrypted and used only for this workspace — set a spending
+            cap in your OpenAI account.
+          </p>
+        </div>
+      )}
+
+      {anyLimitReached && (
+        <div className="mt-4.5 flex gap-2.5 rounded-xl bg-[var(--amber)] px-3.5 py-3">
+          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[var(--amber-dot)] text-[10px] font-bold text-white">
+            !
+          </span>
+          <p className="text-[12.5px] leading-[1.55] text-[#7A5518]">
+            A limit has been reached. Email{' '}
+            <a href={`mailto:${usage.contact_email}`} className="font-semibold">
+              {usage.contact_email}
+            </a>{' '}
+            to keep going.
+          </p>
+        </div>
+      )}
+    </Card>
   );
 }

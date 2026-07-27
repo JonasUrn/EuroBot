@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/ui';
 import type { SignupCodeWithRaw } from '@/types';
 
 interface SignupCodeRevealCardProps {
@@ -26,40 +25,32 @@ export function SignupCodeRevealCard({
   };
 
   return (
-    <div className="rounded-xl border border-indigo-500/40 bg-indigo-500/5 p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-300">
-            New signup code — copy now
-          </h3>
-          <p className="mt-1 text-xs text-slate-400">
-            This is the only time the raw value will be shown. After dismissing,
-            only the prefix remains.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="text-xs text-slate-400 hover:text-slate-200"
-        >
-          Dismiss
-        </button>
-      </div>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <code className="flex-1 break-all rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100">
+    <div className="animate-eb-fade flex flex-wrap items-center gap-5 rounded-[18px] bg-[var(--fg)] px-5 py-4.5 text-[var(--fg-inverse)]">
+      <div className="min-w-0 flex-1">
+        <p className="font-mono text-[10px] tracking-[0.14em] text-[var(--fg-faint)] uppercase">
+          Copy it now — shown once
+        </p>
+        <p className="mt-2 font-mono text-[22px] tracking-[0.08em] break-all">
           {code.code}
-        </code>
-        <Button
-          type="button"
-          onClick={handleCopy}
-          className="bg-indigo-500 hover:bg-indigo-400"
-        >
-          {copied ? 'Copied!' : 'Copy'}
-        </Button>
+        </p>
+        <p className="mt-2 text-[11.5px] text-[var(--fg-faint)]">
+          Expires {new Date(code.expires_at).toLocaleString()}
+        </p>
       </div>
-      <p className="mt-3 text-xs text-slate-500">
-        Expires {new Date(code.expires_at).toLocaleString()}
-      </p>
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="shrink-0 cursor-pointer rounded-xl border border-[rgba(245,242,237,.24)] px-4 py-2.5 text-[13px] font-semibold transition-colors hover:bg-[rgba(245,242,237,.1)]"
+      >
+        {copied ? 'Copied' : 'Copy code'}
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="shrink-0 cursor-pointer rounded-xl px-2.5 py-2.5 text-[13px] font-semibold text-[var(--fg-faint)] transition-colors hover:text-[var(--fg-inverse)]"
+      >
+        Dismiss
+      </button>
     </div>
   );
 }

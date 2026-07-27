@@ -7,16 +7,28 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage } from '@/types';
 
+/**
+ * Who is reading. On `agent` the customer is the other party, so the agent's
+ * own replies are the filled ones; on `customer` it is the customer's.
+ */
+type Surface = 'agent' | 'customer';
+
 interface MessageBubbleProps {
   message: ChatMessage;
   isStreaming?: boolean;
-  variant?: 'default' | 'admin-light';
+  surface?: Surface;
+  /** Tighter avatars and type for the embedded widget. */
+  compact?: boolean;
+  /** Shown under the bubble — falls back to the role name. */
+  authorName?: string;
 }
 
 export function MessageBubble({
   message,
   isStreaming,
-  variant = 'default',
+  surface = 'customer',
+  compact = false,
+  authorName,
 }: MessageBubbleProps) {
   const isUser = message.role === 'user';
   const isAssistant = message.role === 'assistant';
@@ -30,51 +42,72 @@ export function MessageBubble({
     (message.response_type === 'not_answered' ||
       message.answer_type === 'handoff_proposal');
 
-  const isAdminLight = variant === 'admin-light';
-  const messageTime = new Date(message.created_at);
-  const markdownLinkClass = isUser
-    ? 'text-white underline decoration-white/70 underline-offset-2 hover:decoration-white'
-    : 'text-[#4f46e5] underline decoration-[#818cf8] underline-offset-2 hover:decoration-[#4f46e5]';
-  const markdownInlineCodeClass = isUser
+  // The customer's messages always sit on the right — on the agent surface
+  // that is the other party, which is what the design shows.
+  const alignRight = isUser;
+
+  const bubbleTone = (() => {
+    if (surface === 'agent') {
+      if (isEmployee)
+        return 'bg-[var(--fg)] text-[var(--fg-inverse)] border-[var(--fg)]';
+      return 'bg-[var(--bg-raised)] text-[var(--fg)] border-[var(--border-strong)]';
+    }
+    if (isUser) return 'bg-[var(--indigo)] text-white border-[var(--indigo)]';
+    if (isEmployee) return 'bg-[var(--sage)] text-[var(--fg)] border-[#DCE7DA]';
+    return 'bg-[var(--bg)] text-[var(--fg)] border-[var(--bg)]';
+  })();
+
+  const onFilledBubble =
+    (surface === 'agent' && isEmployee) || (surface === 'customer' && isUser);
+
+  const roleName = isUser
+    ? surface === 'customer'
+      ? 'You'
+      : 'Customer'
+    : isEmployee
+      ? 'Support'
+      : 'EuroBot assistant';
+
+  const markdownLinkClass = onFilledBubble
+    ? 'underline decoration-white/60 underline-offset-2 hover:decoration-white'
+    : 'text-[var(--indigo-deep)] underline underline-offset-2';
+  const markdownInlineCodeClass = onFilledBubble
     ? 'rounded bg-white/20 px-1.5 py-0.5 font-mono text-[0.9em]'
-    : 'rounded bg-[#e9ecff] px-1.5 py-0.5 font-mono text-[0.9em]';
-  const markdownPreClass = isUser
-    ? 'mb-2 overflow-x-auto rounded-lg bg-black/25 px-3 py-2 text-sm last:mb-0'
-    : 'mb-2 overflow-x-auto rounded-lg bg-[#eef1ff] px-3 py-2 text-sm last:mb-0';
-  const markdownBlockquoteClass = isUser
-    ? 'mb-2 border-l-2 border-white/60 pl-3 italic text-white/90 last:mb-0'
-    : 'mb-2 border-l-2 border-[#c7d2fe] pl-3 italic text-[#334155] last:mb-0';
+    : 'rounded bg-[var(--indigo-tint)] px-1.5 py-0.5 font-mono text-[0.9em]';
+  const markdownPreClass = onFilledBubble
+    ? 'mb-2 overflow-x-auto rounded-lg bg-black/25 px-3 py-2 text-[0.92em] last:mb-0'
+    : 'mb-2 overflow-x-auto rounded-lg bg-[var(--bg)] px-3 py-2 text-[0.92em] last:mb-0';
+  const markdownBlockquoteClass = onFilledBubble
+    ? 'mb-2 border-l-2 border-white/60 pl-3 italic opacity-90 last:mb-0'
+    : 'mb-2 border-l-2 border-[var(--border-strong)] pl-3 italic text-[var(--fg-muted)] last:mb-0';
 
   return (
     <div
       className={cn(
-        'flex gap-3 px-2 py-2 md:px-4',
-        isUser && 'flex-row-reverse'
+        'flex gap-2.5',
+        compact ? 'mb-3.5' : 'mb-4.5',
+        alignRight && 'flex-row-reverse'
       )}
     >
       <Avatar
         role={message.role}
-        size="md"
-        className="shrink-0"
-        variant={isAdminLight ? 'admin-light' : 'default'}
+        size={compact ? 'xs' : 'sm'}
+        initials={
+          isUser && authorName ? authorName.charAt(0) : isUser ? '?' : undefined
+        }
       />
 
       <div
         className={cn(
-          'flex max-w-[90%] flex-col md:max-w-[82%]',
-          isUser && 'items-end'
+          'flex max-w-[82%] flex-col',
+          alignRight ? 'items-end' : 'items-start'
         )}
       >
         <div
           className={cn(
-            'rounded-2xl border px-4 py-3 text-sm',
-            isUser && 'rounded-tr-sm border-[#5f66f8] bg-[#5f66f8] text-white',
-            isAssistant &&
-              (isAdminLight
-                ? 'rounded-tl-sm border-[#dbe3f4] bg-[#f4f7ff] text-[#1f2937]'
-                : 'rounded-tl-sm border-transparent bg-transparent px-0 py-0 text-[#0f172a]'),
-            isEmployee &&
-              'rounded-tl-sm border-[#a7c4ff] bg-[#dbe9ff] text-[#1e3a8a]'
+            'rounded-2xl border px-3.5 py-2.5 leading-[1.6]',
+            compact ? 'text-[13px]' : 'text-[13.5px]',
+            bubbleTone
           )}
         >
           {showThinking ? (
@@ -85,7 +118,7 @@ export function MessageBubble({
                 remarkPlugins={[remarkGfm]}
                 components={{
                   p: ({ children }) => (
-                    <p className="mb-2 whitespace-pre-wrap leading-6 last:mb-0">
+                    <p className="mb-2 leading-[1.6] whitespace-pre-wrap last:mb-0">
                       {children}
                     </p>
                   ),
@@ -146,12 +179,12 @@ export function MessageBubble({
                     </div>
                   ),
                   th: ({ children }) => (
-                    <th className="border border-[#c7d2fe] bg-[#eef1ff] px-2 py-1 font-semibold">
+                    <th className="border border-[var(--border-strong)] bg-[var(--bg-sunken)] px-2 py-1 font-semibold">
                       {children}
                     </th>
                   ),
                   td: ({ children }) => (
-                    <td className="border border-[#dbe3f4] px-2 py-1">
+                    <td className="border border-[var(--border)] px-2 py-1">
                       {children}
                     </td>
                   ),
@@ -160,7 +193,7 @@ export function MessageBubble({
                 {message.content}
               </ReactMarkdown>
               {isStreaming && message.content && (
-                <span className="inline-block w-2 h-4 ml-1 bg-current animate-pulse" />
+                <span className="ml-1 inline-block h-4 w-2 animate-pulse bg-current align-middle" />
               )}
             </div>
           )}
@@ -168,42 +201,27 @@ export function MessageBubble({
 
         {!showThinking && (
           <>
-            <span
-              className={cn(
-                'text-xs mt-1 px-1',
-                isAdminLight ? 'text-[#6b7280]' : 'text-foreground-muted'
-              )}
-            >
-              {messageTime.toLocaleTimeString('en-US', {
-                hour: 'numeric',
+            <span className="mt-1.5 text-[11px] text-[var(--fg-faint)]">
+              {authorName ?? roleName} ·{' '}
+              {new Date(message.created_at).toLocaleTimeString('en-GB', {
+                hour: '2-digit',
                 minute: '2-digit',
               })}
             </span>
             {isHandoffProposal && (
-              <span
-                className={cn(
-                  'text-xs mt-0.5 px-1 flex items-center gap-1',
-                  isAdminLight ? 'text-[#6b7280]' : 'text-foreground-muted'
-                )}
-              >
+              <span className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--fg-faint)]">
                 <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="12"
-                  height="12"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
+                  strokeWidth="1.8"
+                  className="h-3 w-3 shrink-0"
                 >
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
+                  <circle cx="9" cy="7" r="3.4" />
                   <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
-                Bot suggested human support
+                Bot suggested a human
               </span>
             )}
           </>

@@ -17,8 +17,8 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        <Spinner />
+      <div className="grid min-h-[100dvh] place-items-center bg-[var(--bg)] text-[var(--fg-faint)]">
+        <Spinner size="lg" />
       </div>
     );
   }

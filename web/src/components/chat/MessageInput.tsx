@@ -14,12 +14,15 @@ interface MessageInputProps {
   onSend: (content: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  /** Tighter chrome and no hint line — for the embedded widget. */
+  compact?: boolean;
 }
 
 export function MessageInput({
   onSend,
   disabled,
-  placeholder = 'Type a message...',
+  placeholder = 'Type your message…',
+  compact = false,
 }: MessageInputProps) {
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -29,7 +32,7 @@ export function MessageInput({
     const textarea = textareaRef.current;
     if (textarea) {
       textarea.style.height = 'auto';
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
     }
   }, [value]);
 
@@ -51,10 +54,21 @@ export function MessageInput({
   return (
     <form
       onSubmit={handleSubmit}
-      className="border-t border-[#e5e9f2] bg-white/70 p-3 md:p-4"
+      className={cn(
+        'shrink-0 border-t border-[var(--border-soft)]',
+        compact ? 'px-3.5 pt-3 pb-3.5' : 'px-5 pt-3.5 pb-5'
+      )}
     >
-      <div className="mx-auto flex max-w-4xl items-end gap-2">
-        <div className="relative flex-1">
+      <div className={compact ? '' : 'mx-auto max-w-[720px]'}>
+        <div
+          className={cn(
+            'flex items-end gap-2.5 border border-[var(--border-strong)] bg-[var(--bg-raised)] transition-[border-color,box-shadow] focus-within:border-[var(--indigo)] focus-within:ring-[3px] focus-within:ring-[var(--indigo-tint)]',
+            compact
+              ? 'rounded-2xl py-1.5 pr-1.5 pl-3.5'
+              : 'rounded-[18px] py-2 pr-2 pl-4',
+            disabled && 'opacity-60'
+          )}
+        >
           <textarea
             ref={textareaRef}
             value={value}
@@ -64,40 +78,36 @@ export function MessageInput({
             disabled={disabled}
             rows={1}
             className={cn(
-              'w-full resize-none overflow-hidden rounded-full border border-[#dce3f3] bg-white px-5 py-3 pr-12 text-[#1e293b] placeholder:text-[#94a3b8] focus:border-[#5f66f8] focus:outline-none focus:ring-1 focus:ring-[#5f66f8]',
-              disabled && 'opacity-50 cursor-not-allowed'
+              'max-h-[120px] flex-1 resize-none border-0 bg-transparent py-2 leading-[1.55] outline-none placeholder:text-[var(--fg-faint)]',
+              compact ? 'min-h-[30px] text-[13px]' : 'min-h-[38px] text-[13.5px]'
             )}
           />
-          <div className="absolute inset-y-0 right-2 flex items-center">
-            <IconButton
-              type="submit"
-              icon={
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M22 2L11 13" />
-                  <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-                </svg>
-              }
-              label="Send message"
-              variant="primary"
-              disabled={disabled || !value.trim()}
-              className="rounded-full bg-[#5f66f8] text-white hover:bg-[#4f57ee] focus:ring-0 focus:ring-offset-0"
-            />
-          </div>
+          <IconButton
+            type="submit"
+            label="Send message"
+            variant="accent"
+            size={compact ? 'md' : 'lg'}
+            disabled={disabled || !value.trim()}
+            icon={
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                className={compact ? 'h-[15px] w-[15px]' : 'h-[17px] w-[17px]'}
+              >
+                <path d="M22 2 11 13" />
+                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+            }
+          />
         </div>
+        {!compact && (
+          <p className="mt-2.5 px-0.5 text-[11.5px] text-[var(--fg-faint)]">
+            Enter sends · Shift + Enter starts a new line
+          </p>
+        )}
       </div>
-      <p className="mt-2 text-center text-xs text-[#94a3b8]">
-        Press Enter to send, Shift+Enter for new line
-      </p>
     </form>
   );
 }

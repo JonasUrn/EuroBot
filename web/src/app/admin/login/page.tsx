@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Input } from '@/components/ui';
+import { Badge, Button, Input, labelClass } from '@/components/ui';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 
 export default function AdminLoginPage() {
@@ -23,43 +23,46 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setError(null);
     if (!email || !password) {
-      setError('Email and password required.');
+      setError('Email and password are required.');
       return;
     }
     setSubmitting(true);
     try {
       await login({ email: email.trim(), password });
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Login failed. Please try again.';
-      setError(msg);
+      setError(
+        err instanceof Error ? err.message : 'That sign-in did not work.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-16 text-slate-100">
-      <div className="mx-auto max-w-md">
-        <div className="mb-10 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-indigo-400">
-            Flowabot Platform
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold">Creator admin</h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Restricted — platform operators only.
-          </p>
+    <main className="grid min-h-[100dvh] place-items-center bg-[var(--bg)] px-5 py-16 text-[var(--fg)]">
+      <div className="w-full max-w-[392px]">
+        <div className="flex items-center gap-2.5">
+          <div className="grid h-[30px] w-[30px] place-items-center rounded-[10px] bg-[var(--fg)] text-[12.5px] font-bold text-[var(--fg-inverse)]">
+            E
+          </div>
+          <span className="text-[15px] font-semibold tracking-[-0.01em]">
+            EuroBot control
+          </span>
+          <Badge variant="dark" mono>
+            Internal
+          </Badge>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-5 rounded-xl border border-slate-800 bg-slate-900 p-8 shadow-lg"
-        >
+        <h1 className="mt-7 text-[26px] font-semibold tracking-[-0.02em]">
+          Sign in
+        </h1>
+        <p className="mt-2 text-[14px] text-[var(--fg-muted)]">
+          Platform operators only.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-3.5">
           <div>
-            <label
-              htmlFor="admin-email"
-              className="block text-sm font-medium text-slate-200"
-            >
+            <label htmlFor="admin-email" className={labelClass}>
               Email
             </label>
             <Input
@@ -69,15 +72,11 @@ export default function AdminLoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
               disabled={submitting}
-              className="mt-2 border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="admin-password"
-              className="block text-sm font-medium text-slate-200"
-            >
+            <label htmlFor="admin-password" className={labelClass}>
               Password
             </label>
             <Input
@@ -87,23 +86,23 @@ export default function AdminLoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               disabled={submitting}
-              className="mt-2 border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           {error && (
-            <div className="rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+            <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
               {error}
-            </div>
+            </p>
           )}
 
           <Button
             type="submit"
+            size="lg"
             disabled={submitting}
             isLoading={submitting}
-            className="w-full bg-indigo-500 hover:bg-indigo-400"
+            className="mt-1 w-full"
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            Sign in
           </Button>
         </form>
       </div>

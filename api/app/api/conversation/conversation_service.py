@@ -10,6 +10,7 @@ from app.api.conversation.conversation_models import (
     ConversationListResponse,
     ConversationMode,
     ConversationResponse,
+    ConversationScope,
     ConversationStatus,
     ConversationUpdate,
 )
@@ -26,6 +27,11 @@ from app.api.notifications.service import NotificationService
 from app.api.user.service import UserService
 
 logger = logging.getLogger(__name__)
+
+# Scopes that are relative to one agent, so they need an employee id.
+PERSONAL_SCOPES = frozenset(
+    {ConversationScope.MINE.value, ConversationScope.MINE_OR_UNASSIGNED.value}
+)
 
 
 class ConversationService:
@@ -166,15 +172,26 @@ class ConversationService:
         page_size: int = 20,
         status: ConversationStatus | None = None,
         mode: ConversationMode | None = ConversationMode.CUSTOMER,
+        scope: ConversationScope | None = None,
+        employee_id: str | None = None,
     ) -> ConversationListResponse:
         skip = (page - 1) * page_size
         status_value = status.value if status else None
         mode_value = mode.value if mode else None
+        scope_value = scope.value if scope else None
+
+        if scope_value in PERSONAL_SCOPES and not employee_id:
+            raise HTTPException(
+                status_code=400,
+                detail="An employee is required for this assignment scope",
+            )
 
         conversations, total = await self.repository.get_by_enterprise(
             enterprise_id=enterprise_id,
             status=status_value,
             mode=mode_value,
+            scope=scope_value,
+            employee_id=employee_id,
             skip=skip,
             limit=page_size,
         )

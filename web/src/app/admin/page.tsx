@@ -11,19 +11,13 @@ import {
   SignupCodesTable,
 } from '@/components/admin-panel';
 import { Button } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import type {
   EnterpriseSummary,
   SignupCode,
   SignupCodeStatus,
   SignupCodeWithRaw,
 } from '@/types';
-
-type Tab = 'enterprises' | 'codes';
-
-const TAB_LABELS: { id: Tab; label: string }[] = [
-  { id: 'enterprises', label: 'Enterprises' },
-  { id: 'codes', label: 'Signup codes' },
-];
 
 const CODE_STATUSES: { id: SignupCodeStatus; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -32,9 +26,7 @@ const CODE_STATUSES: { id: SignupCodeStatus; label: string }[] = [
   { id: 'expired', label: 'Expired' },
 ];
 
-function AdminDashboard() {
-  const [tab, setTab] = useState<Tab>('enterprises');
-
+function CreatorDashboard() {
   const [enterprises, setEnterprises] = useState<EnterpriseSummary[]>([]);
   const [enterprisesLoading, setEnterprisesLoading] = useState(true);
   const [enterprisesError, setEnterprisesError] = useState<string | null>(null);
@@ -56,7 +48,7 @@ function AdminDashboard() {
       setEnterprises(data);
     } catch (err) {
       setEnterprisesError(
-        err instanceof Error ? err.message : 'Failed to load enterprises.'
+        err instanceof Error ? err.message : 'Workspaces could not be loaded.'
       );
     } finally {
       setEnterprisesLoading(false);
@@ -71,7 +63,7 @@ function AdminDashboard() {
       setCodes(data);
     } catch (err) {
       setCodesError(
-        err instanceof Error ? err.message : 'Failed to load signup codes.'
+        err instanceof Error ? err.message : 'Signup codes could not be loaded.'
       );
     } finally {
       setCodesLoading(false);
@@ -97,101 +89,69 @@ function AdminDashboard() {
     await refreshCodes(codeFilter);
   };
 
+  const unusedCodes = codes.filter(
+    (code) => !code.used_at && new Date(code.expires_at).getTime() > Date.now()
+  ).length;
+
   return (
     <AdminShell
       title="Platform overview"
-      subtitle="Monitor organizations, issue signup codes, and cascade-delete when needed."
+      subtitle={`${enterprises.length} workspace${enterprises.length === 1 ? '' : 's'} · ${unusedCodes} unused signup code${unusedCodes === 1 ? '' : 's'}`}
     >
-      <div className="mb-6 flex items-center gap-2 border-b border-slate-800">
-        {TAB_LABELS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-              tab === item.id
-                ? 'border-indigo-400 text-indigo-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-4.5">
+        {revealedCode && (
+          <SignupCodeRevealCard
+            code={revealedCode}
+            onDismiss={() => setRevealedCode(null)}
+          />
+        )}
+
+        {enterprisesError && (
+          <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] text-[var(--clay-deep)]">
+            {enterprisesError}
+          </p>
+        )}
+
+        <EnterprisesTable
+          enterprises={enterprises}
+          isLoading={enterprisesLoading}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {CODE_STATUSES.map((status) => (
+              <button
+                key={status.id}
+                type="button"
+                onClick={() => setCodeFilter(status.id)}
+                className={cn(
+                  'cursor-pointer rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors',
+                  codeFilter === status.id
+                    ? 'bg-[var(--fg)] text-[var(--fg-inverse)]'
+                    : 'bg-[var(--grey)] text-[var(--grey-deep)] hover:bg-[#E9E5DD]'
+                )}
+              >
+                {status.label}
+              </button>
+            ))}
+          </div>
+          <Button type="button" onClick={() => setCreateOpen(true)}>
+            New signup code
+          </Button>
+        </div>
+
+        {codesError && (
+          <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] text-[var(--clay-deep)]">
+            {codesError}
+          </p>
+        )}
+
+        <SignupCodesTable
+          codes={codes}
+          isLoading={codesLoading}
+          onRevoke={handleRevoke}
+        />
       </div>
-
-      {tab === 'enterprises' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">
-              {enterprises.length} organization
-              {enterprises.length === 1 ? '' : 's'} on the platform
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={refreshEnterprises}
-              className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-            >
-              Refresh
-            </Button>
-          </div>
-          {enterprisesError && (
-            <div className="rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
-              {enterprisesError}
-            </div>
-          )}
-          <EnterprisesTable
-            enterprises={enterprises}
-            isLoading={enterprisesLoading}
-          />
-        </div>
-      )}
-
-      {tab === 'codes' && (
-        <div className="space-y-4">
-          {revealedCode && (
-            <SignupCodeRevealCard
-              code={revealedCode}
-              onDismiss={() => setRevealedCode(null)}
-            />
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {CODE_STATUSES.map((status) => (
-                <button
-                  key={status.id}
-                  type="button"
-                  onClick={() => setCodeFilter(status.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    codeFilter === status.id
-                      ? 'bg-indigo-500/20 text-indigo-300'
-                      : 'bg-slate-900 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {status.label}
-                </button>
-              ))}
-            </div>
-            <Button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="bg-indigo-500 hover:bg-indigo-400"
-            >
-              Generate code
-            </Button>
-          </div>
-          {codesError && (
-            <div className="rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
-              {codesError}
-            </div>
-          )}
-          <SignupCodesTable
-            codes={codes}
-            isLoading={codesLoading}
-            onRevoke={handleRevoke}
-          />
-        </div>
-      )}
 
       <CreateSignupCodeDialog
         open={createOpen}
@@ -205,7 +165,7 @@ function AdminDashboard() {
 export default function AdminDashboardPage() {
   return (
     <RequireAdminAuth>
-      <AdminDashboard />
+      <CreatorDashboard />
     </RequireAdminAuth>
   );
 }

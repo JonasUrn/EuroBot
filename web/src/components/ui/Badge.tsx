@@ -4,37 +4,50 @@ import { type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 export interface BadgeProps {
-  variant?: 'default' | 'success' | 'warning' | 'danger' | 'info';
+  variant?:
+    | 'neutral'
+    | 'indigo'
+    | 'sage'
+    | 'amber'
+    | 'clay'
+    | 'dark'
+    | 'outline';
   size?: 'sm' | 'md';
+  mono?: boolean;
   children: ReactNode;
   className?: string;
 }
 
 export function Badge({
-  variant = 'default',
+  variant = 'neutral',
   size = 'md',
+  mono = false,
   children,
   className,
 }: BadgeProps) {
   const variants = {
-    default: 'bg-background-secondary text-foreground border border-border',
-    success: 'bg-green-500/10 text-green-500 border border-green-500/20',
-    warning: 'bg-yellow-500/10 text-yellow-500 border border-yellow-500/20',
-    danger: 'bg-red-500/10 text-red-500 border border-red-500/20',
-    info: 'bg-primary/10 text-primary border border-primary/20',
+    neutral: 'bg-[var(--grey)] text-[var(--grey-deep)]',
+    indigo: 'bg-[var(--indigo-tint)] text-[var(--indigo-deep)]',
+    sage: 'bg-[var(--sage)] text-[var(--sage-deep)]',
+    amber: 'bg-[var(--amber)] text-[var(--amber-deep)]',
+    clay: 'bg-[var(--clay)] text-[var(--clay-deep)]',
+    dark: 'bg-[var(--fg)] text-[var(--fg-inverse)]',
+    outline:
+      'border border-[var(--border-strong)] bg-[var(--bg-raised)] text-[var(--fg-muted)]',
   };
 
   const sizes = {
-    sm: 'px-1.5 py-0.5 text-xs',
-    md: 'px-2.5 py-1 text-xs',
+    sm: 'px-2 py-0.5 text-[10.5px]',
+    md: 'px-2.5 py-[3px] text-[11px]',
   };
 
   return (
     <span
       className={cn(
-        'inline-flex items-center font-medium rounded-full',
+        'inline-flex items-center rounded-full font-semibold whitespace-nowrap',
         variants[variant],
         sizes[size],
+        mono && 'font-mono font-medium tracking-[0.08em] uppercase',
         className
       )}
     >

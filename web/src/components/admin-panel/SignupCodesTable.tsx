@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { Badge, Card, CardHeader } from '@/components/ui';
 import type { SignupCode } from '@/types';
-import { Button } from '@/components/ui';
 
 interface SignupCodesTableProps {
   codes: SignupCode[];
@@ -10,37 +10,47 @@ interface SignupCodesTableProps {
   onRevoke: (id: string) => Promise<void>;
 }
 
+const COLUMNS = 'grid-cols-[minmax(0,1fr)_110px_150px_150px_minmax(0,1fr)_96px]';
+
 function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   } catch {
     return iso;
   }
 }
 
-function statusLabel(code: SignupCode): {
+function status(code: SignupCode): {
   label: string;
-  className: string;
+  variant: 'sage' | 'neutral' | 'clay';
 } {
-  if (code.used_at) {
-    return {
-      label: 'Used',
-      className: 'bg-slate-800 text-slate-300',
-    };
-  }
-  const now = Date.now();
-  const expires = new Date(code.expires_at).getTime();
-  if (expires <= now) {
-    return {
-      label: 'Expired',
-      className: 'bg-red-950/50 text-red-300',
-    };
-  }
-  return {
-    label: 'Active',
-    className: 'bg-emerald-950/50 text-emerald-300',
-  };
+  if (code.used_at) return { label: 'Used', variant: 'neutral' };
+  if (new Date(code.expires_at).getTime() <= Date.now())
+    return { label: 'Expired', variant: 'clay' };
+  return { label: 'Active', variant: 'sage' };
+}
+
+function HeadCell({
+  children,
+  align = 'left',
+}: {
+  children: React.ReactNode;
+  align?: 'left' | 'right';
+}) {
+  return (
+    <span
+      className={`font-mono text-[9.5px] tracking-[0.1em] text-[var(--fg-faint)] uppercase ${
+        align === 'right' ? 'text-right' : ''
+      }`}
+    >
+      {children}
+    </span>
+  );
 }
 
 export function SignupCodesTable({
@@ -49,22 +59,6 @@ export function SignupCodesTable({
   onRevoke,
 }: SignupCodesTableProps) {
   const [revokingId, setRevokingId] = useState<string | null>(null);
-
-  if (isLoading) {
-    return (
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
-        Loading signup codes...
-      </div>
-    );
-  }
-
-  if (codes.length === 0) {
-    return (
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
-        No signup codes yet.
-      </div>
-    );
-  }
 
   const handleRevoke = async (id: string) => {
     const confirmed = window.confirm(
@@ -80,82 +74,98 @@ export function SignupCodesTable({
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-800 bg-slate-900">
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-800 text-sm">
-          <thead className="bg-slate-900/80 text-xs uppercase tracking-wider text-slate-400">
-            <tr>
-              <th className="px-4 py-3 text-left font-medium">Prefix</th>
-              <th className="px-4 py-3 text-left font-medium">Status</th>
-              <th className="px-4 py-3 text-left font-medium">Bypass cap</th>
-              <th className="px-4 py-3 text-left font-medium">Created</th>
-              <th className="px-4 py-3 text-left font-medium">Expires</th>
-              <th className="px-4 py-3 text-left font-medium">Used by</th>
-              <th className="px-4 py-3 text-left font-medium">Notes</th>
-              <th className="px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800">
+    <Card>
+      <CardHeader
+        title="Signup codes"
+        subtitle="Each code creates one workspace on the plan it was issued for."
+      />
+
+      {isLoading ? (
+        <p className="p-8 text-center text-[13px] text-[var(--fg-subtle)]">
+          Loading signup codes…
+        </p>
+      ) : codes.length === 0 ? (
+        <p className="p-8 text-center text-[13px] text-[var(--fg-subtle)]">
+          No signup codes yet.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <div className="min-w-[860px]">
+            <div
+              className={`grid ${COLUMNS} gap-3.5 border-b border-[var(--border-soft)] bg-[var(--bg-sunken)] px-5 py-3`}
+            >
+              <HeadCell>Code</HeadCell>
+              <HeadCell>Status</HeadCell>
+              <HeadCell>Created</HeadCell>
+              <HeadCell>Expires</HeadCell>
+              <HeadCell>Used by</HeadCell>
+              <HeadCell align="right">&nbsp;</HeadCell>
+            </div>
+
             {codes.map((code) => {
-              const status = statusLabel(code);
+              const codeStatus = status(code);
               const isActive =
                 !code.used_at &&
                 new Date(code.expires_at).getTime() > Date.now();
               return (
-                <tr key={code.id} className="hover:bg-slate-800/40">
-                  <td className="px-4 py-3 font-mono text-slate-200">
-                    {code.code_prefix}…
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}
-                    >
-                      {status.label}
+                <div
+                  key={code.id}
+                  className={`grid ${COLUMNS} items-center gap-3.5 border-b border-[var(--border-soft)] px-5 py-3.5 transition-colors last:border-b-0 hover:bg-[var(--bg-sunken)]`}
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono text-[12.5px] tracking-[0.04em]">
+                      {code.code_prefix}…
                     </span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-300">
-                    {code.max_active_companies_override ? 'Yes' : 'No'}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {formatDateTime(code.created_at)}
-                    <div className="text-xs text-slate-500">
-                      by {code.created_by_email}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {formatDateTime(code.expires_at)}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {code.used_for_email ?? '—'}
-                    {code.used_for_enterprise_id && (
-                      <div className="text-xs text-slate-500">
-                        ent: {code.used_for_enterprise_id.slice(0, 8)}…
-                      </div>
+                    {code.notes && (
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--fg-faint)]">
+                        {code.notes}
+                      </p>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {code.notes ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
+                  </div>
+                  <span>
+                    <Badge variant={codeStatus.variant}>
+                      {codeStatus.label}
+                    </Badge>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[12px] text-[var(--fg-subtle)]">
+                      {formatDateTime(code.created_at)}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--fg-faint)]">
+                      {code.created_by_email}
+                    </p>
+                  </div>
+                  <span className="text-[12px] text-[var(--fg-subtle)]">
+                    {formatDateTime(code.expires_at)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] text-[var(--fg-subtle)]">
+                      {code.used_for_email ?? '—'}
+                    </p>
+                    {code.used_for_enterprise_id && (
+                      <p className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--fg-faint)]">
+                        {code.used_for_enterprise_id}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-right">
                     {isActive && (
-                      <Button
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRevoke(code.id)}
+                        onClick={() => void handleRevoke(code.id)}
                         disabled={revokingId === code.id}
-                        className="text-red-400 hover:bg-red-950/40 hover:text-red-300"
+                        className="cursor-pointer rounded-lg px-2 py-1 text-[12px] font-semibold text-[var(--clay-deep)] transition-colors hover:bg-[var(--clay)] disabled:opacity-50"
                       >
                         {revokingId === code.id ? 'Revoking…' : 'Revoke'}
-                      </Button>
+                      </button>
                     )}
-                  </td>
-                </tr>
+                  </span>
+                </div>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

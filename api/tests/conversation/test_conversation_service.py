@@ -2,10 +2,12 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 from hamcrest import assert_that, equal_to, has_length, is_, is_not, none
 
 from app.api.conversation.conversation_models import (
     ConversationMode,
+    ConversationScope,
     ConversationStatus,
     ConversationUpdate,
 )
@@ -624,3 +626,55 @@ class TestConversationService:
         payload, target_enterprise_id = mock_enterprise_broadcast.await_args.args
         assert_that(target_enterprise_id, equal_to("ent_1"))
         assert_that(payload["type"], equal_to("conversation_upsert"))
+
+    @pytest.mark.asyncio
+    async def test_given_personal_scope_when_listing_org_conversations_then_passes_employee_to_repository(
+        self,
+    ):
+        mock_repo = MagicMock()
+        mock_repo.get_by_enterprise = AsyncMock(return_value=([], 0))
+        service = _make_service(mock_repo, MagicMock())
+
+        await service.list_org_conversations(
+            enterprise_id="ent_1",
+            scope=ConversationScope.MINE,
+            employee_id="emp_1",
+        )
+
+        kwargs = mock_repo.get_by_enterprise.await_args.kwargs
+        assert_that(kwargs["scope"], equal_to(ConversationScope.MINE.value))
+        assert_that(kwargs["employee_id"], equal_to("emp_1"))
+
+    @pytest.mark.asyncio
+    async def test_given_personal_scope_without_employee_when_listing_org_conversations_then_rejects(
+        self,
+    ):
+        mock_repo = MagicMock()
+        mock_repo.get_by_enterprise = AsyncMock(return_value=([], 0))
+        service = _make_service(mock_repo, MagicMock())
+
+        with pytest.raises(HTTPException) as exc_info:
+            await service.list_org_conversations(
+                enterprise_id="ent_1",
+                scope=ConversationScope.MINE_OR_UNASSIGNED,
+                employee_id=None,
+            )
+
+        assert_that(exc_info.value.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_all_scope_when_listing_org_conversations_then_does_not_require_employee(
+        self,
+    ):
+        mock_repo = MagicMock()
+        mock_repo.get_by_enterprise = AsyncMock(return_value=([], 0))
+        service = _make_service(mock_repo, MagicMock())
+
+        await service.list_org_conversations(
+            enterprise_id="ent_1",
+            scope=ConversationScope.ALL,
+            employee_id=None,
+        )
+
+        kwargs = mock_repo.get_by_enterprise.await_args.kwargs
+        assert_that(kwargs["scope"], equal_to(ConversationScope.ALL.value))

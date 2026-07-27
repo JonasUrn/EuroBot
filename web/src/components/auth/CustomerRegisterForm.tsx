@@ -74,13 +74,13 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
 
         <div>
-          <label htmlFor="email" className="block text-sm font-medium mb-2">
+          <label htmlFor="email" className="mb-1.5 block text-[12.5px] font-semibold">
             Email
           </label>
           <Input
@@ -95,17 +95,17 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
           />
         </div>
 
-        <label className="flex items-start gap-3 rounded-lg border border-[#dbe3f4] bg-[#f8fafc] p-3 text-sm text-[#475569]">
+        <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-sunken)] p-3.5 text-[12.5px] leading-[1.55] text-[var(--fg-muted)]">
           <input
             type="checkbox"
             name="privacy_accepted"
             checked={formData.privacy_accepted}
             onChange={handleChange}
-            className="mt-1 h-4 w-4"
+            className="mt-0.5 h-[15px] w-[15px] accent-[var(--indigo)]"
           />
           <span>
             I agree to the demo disclaimer and{' '}
-            <Link href="/privacy" className="text-[#5864f2] font-medium">
+            <Link href="/privacy" className="font-semibold">
               privacy policy
             </Link>
             .
@@ -113,7 +113,7 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
         </label>
 
         <div>
-          <label htmlFor="password" className="block text-sm font-medium mb-2">
+          <label htmlFor="password" className="mb-1.5 block text-[12.5px] font-semibold">
             Password
           </label>
           <Input
@@ -133,12 +133,12 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
         </Button>
       </form>
 
-      <div className="mt-6 space-y-2 text-center text-sm text-[#64748b]">
+      <div className="mt-6 space-y-2 text-[12.5px] text-[var(--fg-subtle)]">
         <p>
           Already have an account?{' '}
           <Link
             href={orgId ? `/?org_id=${orgId}` : '/'}
-            className="text-[#5864f2] hover:underline font-medium"
+            className="font-semibold"
           >
             Sign in
           </Link>
@@ -148,7 +148,7 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
             Registering a company instead?{' '}
             <Link
               href="/register"
-              className="text-[#5864f2] hover:underline font-medium"
+              className="font-semibold"
             >
               Company registration
             </Link>

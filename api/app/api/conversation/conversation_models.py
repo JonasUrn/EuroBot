@@ -16,6 +16,18 @@ class ConversationMode(StrEnum):
     INTERNAL = "internal"
 
 
+class ConversationScope(StrEnum):
+    """Assignment scope for the org inbox.
+
+    MINE and MINE_OR_UNASSIGNED are what an agent can act on; ALL shows
+    everything in the organisation and is restricted to admins and owners.
+    """
+
+    MINE = "mine"
+    MINE_OR_UNASSIGNED = "mine_or_unassigned"
+    ALL = "all"
+
+
 class ConversationCreate(BaseModel):
     enterprise_id: str | None = None
     mode: ConversationMode = ConversationMode.CUSTOMER

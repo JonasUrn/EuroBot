@@ -9,39 +9,31 @@ interface MessageListProps {
   messages: ChatMessage[];
   isLoading: boolean;
   isStreaming: boolean;
+  /** Tighter spacing and type for the embedded widget. */
+  compact?: boolean;
 }
 
 function WelcomePlaceholder() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
-      {/* Robot Icon */}
-      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#d9e0f2] bg-white">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3.5 px-6 text-center">
+      <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--indigo-tint)] text-[var(--indigo)]">
         <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="32"
-          height="32"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-[#5f66f8]"
+          strokeWidth="1.6"
+          className="h-6 w-6"
         >
-          <rect width="18" height="10" x="3" y="11" rx="2" />
-          <circle cx="12" cy="5" r="2" />
-          <path d="M12 7v4" />
-          <line x1="8" x2="8" y1="16" y2="16" />
-          <line x1="16" x2="16" y1="16" y2="16" />
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
       </div>
-
-      <div className="space-y-2">
-        <h2 className="text-lg font-medium text-[#1e293b]">
-          Start a new conversation
+      <div>
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em]">
+          Ask your question
         </h2>
-        <p className="max-w-md text-sm text-[#64748b]">
-          What do you need help with?
+        <p className="mt-1.5 max-w-sm text-[13px] leading-[1.6] text-[var(--fg-muted)] text-pretty">
+          The assistant answers straight away, and passes you to a person when
+          it cannot.
         </p>
       </div>
     </div>
@@ -52,6 +44,7 @@ export function MessageList({
   messages,
   isLoading,
   isStreaming,
+  compact = false,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -61,24 +54,26 @@ export function MessageList({
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center">
-        <Spinner size="lg" />
+      <div className="grid flex-1 place-items-center">
+        <Spinner size="lg" className="text-[var(--fg-faint)]" />
       </div>
     );
   }
 
-  // Show welcome placeholder if no messages yet
   if (messages.length === 0) {
     return <WelcomePlaceholder />;
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-2 md:px-6">
-      <div className="flex flex-col gap-3 py-4">
+    <div className="min-h-0 flex-1 overflow-y-auto py-5">
+      <div
+        className={compact ? 'px-4' : 'mx-auto max-w-[720px] px-5 md:px-6'}
+      >
         {messages.map((message, index) => (
           <MessageBubble
             key={message.id}
             message={message}
+            compact={compact}
             isStreaming={
               isStreaming &&
               index === messages.length - 1 &&

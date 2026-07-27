@@ -10,7 +10,7 @@ import {
   EnterpriseDetailPanel,
   RequireAdminAuth,
 } from '@/components/admin-panel';
-import { Button } from '@/components/ui';
+import { Button, Card, Eyebrow } from '@/components/ui';
 import type { CascadeDeleteResponse, EnterpriseDetail } from '@/types';
 
 function EnterpriseDetailContent() {
@@ -34,7 +34,9 @@ function EnterpriseDetailContent() {
       setEnterprise(data);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to load enterprise.'
+        err instanceof Error
+          ? err.message
+          : 'That workspace could not be loaded.'
       );
     } finally {
       setIsLoading(false);
@@ -53,98 +55,96 @@ function EnterpriseDetailContent() {
 
   return (
     <AdminShell
-      title={enterprise?.name ?? 'Enterprise'}
+      title={enterprise?.name ?? 'Workspace'}
       subtitle={
         enterprise
-          ? `Platform view of ${enterprise.name}'s organization.`
-          : undefined
+          ? `Platform view of ${enterprise.name}.`
+          : 'Platform view of one workspace.'
       }
     >
-      <div className="mb-6">
-        <Link
-          href="/admin"
-          className="text-sm text-indigo-300 hover:text-indigo-200"
-        >
+      <div className="mb-4.5">
+        <Link href="/admin" className="text-[12.5px] font-semibold">
           ← Back to overview
         </Link>
       </div>
 
       {deletionResult && (
-        <div className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+        <Card className="mb-4.5 bg-[var(--sage)] p-5">
+          <h3 className="text-[15px] font-semibold text-[#41573D]">
             {deletionResult.already_deleted
               ? 'Already removed'
-              : 'Cascade delete complete'}
+              : 'Everything has been deleted'}
           </h3>
-          <p className="mt-2 text-sm text-slate-300">
-            Enterprise{' '}
-            <span className="font-mono text-xs">
+          <p className="mt-2 text-[12.5px] leading-[1.6] text-[#41573D]">
+            Workspace{' '}
+            <span className="font-mono text-[11.5px]">
               {deletionResult.enterprise_id}
             </span>{' '}
-            and all dependent data have been removed.
+            and all of its data are gone.
           </p>
           {!deletionResult.already_deleted && (
-            <dl className="mt-4 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
+            <dl className="mt-4 grid gap-1.5 sm:grid-cols-2">
               {Object.entries(deletionResult.deleted).map(([key, count]) => (
                 <div
                   key={key}
-                  className="flex justify-between border-b border-emerald-500/10 py-1"
+                  className="flex justify-between gap-3 border-b border-[rgba(65,87,61,.15)] py-1"
                 >
-                  <dt className="uppercase tracking-wider">{key}</dt>
-                  <dd className="font-mono text-slate-200">{count}</dd>
+                  <dt>
+                    <Eyebrow className="text-[#41573D] opacity-70">
+                      {key}
+                    </Eyebrow>
+                  </dt>
+                  <dd className="font-mono text-[12px] text-[#41573D]">
+                    {count}
+                  </dd>
                 </div>
               ))}
             </dl>
           )}
-          <div className="mt-5">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => router.push('/admin')}
-              className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-            >
-              Back to overview
-            </Button>
-          </div>
-        </div>
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-4.5"
+            onClick={() => router.push('/admin')}
+          >
+            Back to overview
+          </Button>
+        </Card>
       )}
 
       {isLoading && !deletionResult && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
-          Loading enterprise...
-        </div>
+        <Card className="p-8 text-center text-[13px] text-[var(--fg-subtle)]">
+          Loading workspace…
+        </Card>
       )}
 
       {error && !isLoading && (
-        <div className="rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+        <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] text-[var(--clay-deep)]">
           {error}
-        </div>
+        </p>
       )}
 
       {enterprise && !deletionResult && (
-        <div className="space-y-6">
+        <div className="flex flex-col gap-4.5">
           <EnterpriseDetailPanel enterprise={enterprise} />
 
-          <div className="rounded-lg border border-red-900/40 bg-red-950/20 p-5">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-red-300">
+          <Card className="border-[rgba(176,92,69,.3)] p-5">
+            <h3 className="text-[15px] font-semibold text-[var(--clay-deep)]">
               Danger zone
             </h3>
-            <p className="mt-1 text-sm text-slate-400">
-              Cascade delete removes this enterprise and every piece of data
-              scoped to it — users, conversations, chat messages, documents,
-              vector embeddings, auth tokens, and settings. Audit-trail signup
-              codes are kept.
+            <p className="mt-1.5 mb-3.5 text-[12.5px] leading-[1.6] text-[var(--fg-muted)]">
+              Deleting removes this workspace and everything scoped to it —
+              people, conversations, messages, documents, embeddings, tokens
+              and settings. Signup codes are kept for the audit trail.
             </p>
-            <div className="mt-4">
-              <Button
-                type="button"
-                variant="danger"
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete enterprise
-              </Button>
-            </div>
-          </div>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => setDeleteOpen(true)}
+            >
+              Delete workspace
+            </Button>
+          </Card>
         </div>
       )}
 

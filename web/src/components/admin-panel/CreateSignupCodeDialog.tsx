@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Input } from '@/components/ui';
+import { Button, Input, labelClass } from '@/components/ui';
 import { adminApi } from '@/api';
 import type { SignupCodeWithRaw } from '@/types';
 
@@ -36,30 +36,25 @@ export function CreateSignupCodeDialog({
       setNotes('');
       setBypassCap(true);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Failed to create signup code.';
-      setError(msg);
+      setError(
+        err instanceof Error ? err.message : 'That code could not be created.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-        <h3 className="text-lg font-semibold text-slate-100">
-          Generate signup code
-        </h3>
-        <p className="mt-1 text-sm text-slate-400">
-          The raw code is revealed only once. Copy it before closing.
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(31,29,26,.34)] px-4">
+      <div className="animate-eb-fade w-full max-w-md rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] p-5 shadow-[var(--shadow-overlay)]">
+        <h3 className="text-[15px] font-semibold">New signup code</h3>
+        <p className="mt-1 text-[12.5px] text-[var(--fg-subtle)]">
+          The raw code is shown once. Copy it before dismissing.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
           <div>
-            <label
-              htmlFor="code-notes"
-              className="block text-sm font-medium text-slate-200"
-            >
+            <label htmlFor="code-notes" className={labelClass}>
               Notes (optional)
             </label>
             <Input
@@ -67,50 +62,43 @@ export function CreateSignupCodeDialog({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="For Acme demo"
+              placeholder="For the Acme demo"
               disabled={submitting}
-              className="mt-2 border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
-          <label className="flex items-start gap-3 text-sm text-slate-300">
+          <label className="flex cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
               checked={bypassCap}
               onChange={(e) => setBypassCap(e.target.checked)}
               disabled={submitting}
-              className="mt-1 h-4 w-4"
+              className="mt-0.5 h-[15px] w-[15px] accent-[var(--indigo)]"
             />
-            <span>
-              Bypass active-companies cap
-              <span className="mt-0.5 block text-xs text-slate-500">
-                Required when platform is at capacity.
+            <span className="text-[12.5px] leading-[1.5] text-[var(--fg-muted)]">
+              Bypass the active-companies cap
+              <span className="mt-0.5 block text-[11.5px] text-[var(--fg-faint)]">
+                Required when the platform is at capacity.
               </span>
             </span>
           </label>
 
           {error && (
-            <div className="rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+            <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] text-[var(--clay-deep)]">
               {error}
-            </div>
+            </p>
           )}
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <Button
               type="button"
               variant="secondary"
               onClick={onClose}
               disabled={submitting}
-              className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={submitting}
-              isLoading={submitting}
-              className="bg-indigo-500 hover:bg-indigo-400"
-            >
+            <Button type="submit" disabled={submitting} isLoading={submitting}>
               Generate
             </Button>
           </div>

@@ -40,6 +40,10 @@ class ConversationDataBuilder:
         self._data["last_user_message_at"] = last_user_message_at
         return self
 
+    def with_assigned_employee_id(self, employee_id: str | None):
+        self._data["assigned_employee_id"] = employee_id
+        return self
+
     def build(self) -> dict:
         return self._data.copy()
 

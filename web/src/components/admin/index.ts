@@ -1,4 +1,6 @@
-export { AdminDashboard } from './AdminDashboard';
+export { AdminDashboard, type AdminView } from './AdminDashboard';
+export { OverviewView } from './OverviewView';
+export { KnowledgeView } from './KnowledgeView';
 export { DocumentUpload } from './DocumentUpload';
 export { DocumentList } from './DocumentList';
 export { DocumentPreview } from './DocumentPreview';
@@ -6,4 +8,6 @@ export { PDFViewer } from './PDFViewer';
 export { DOCXViewer } from './DOCXViewer';
 export { OrgConversationsView } from './OrgConversationsView';
 export { OrgSettingsView } from './OrgSettingsView';
+export { WidgetSettingsView } from './WidgetSettingsView';
+export { UsageDashboard, UsageMeters } from './UsageDashboard';
 export { UsersView } from './UsersView';

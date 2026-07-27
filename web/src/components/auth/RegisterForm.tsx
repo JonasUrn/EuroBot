@@ -111,16 +111,16 @@ export function RegisterForm() {
     <AuthShell
       wide
       title="Register your company"
-      subtitle="Choose a plan and create your Flowabot owner account"
+      subtitle="Choose a plan and create your EuroBot owner account"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <PlanSelector selectedPlan={planType} onChange={setPlanType} />
 
         {planType === 'byok' && (
-          <div className="rounded-lg border border-[#dbe3f4] bg-[#f8fafc] p-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-sunken)] p-4">
             <label
               htmlFor="openai_api_key"
-              className="block text-sm font-medium text-[#1f2937]"
+              className="mb-1.5 block text-[12.5px] font-semibold"
             >
               OpenAI API key
             </label>
@@ -132,10 +132,10 @@ export function RegisterForm() {
               value={formData.openai_api_key}
               onChange={handleChange}
               disabled={isLoading}
-              className="mt-2 w-full"
+              className="w-full"
             />
-            <p className="mt-2 text-xs leading-5 text-[#64748b]">
-              Demo notice: Flowabot does not assume responsibility for API costs
+            <p className="mt-2 text-[11.5px] leading-[1.55] text-[var(--fg-subtle)]">
+              Demo notice: EuroBot does not assume responsibility for API costs
               or usage. Your key is encrypted before submission, encrypted at
               rest, and used only for your organization. Set a spending cap in
               OpenAI before continuing.
@@ -144,7 +144,7 @@ export function RegisterForm() {
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
@@ -152,7 +152,7 @@ export function RegisterForm() {
         <div>
           <label
             htmlFor="signup_code"
-            className="block text-sm font-medium text-[#1f2937]"
+            className="mb-1.5 block text-[12.5px] font-semibold"
           >
             Signup code
           </label>
@@ -160,15 +160,15 @@ export function RegisterForm() {
             id="signup_code"
             name="signup_code"
             type="text"
-            placeholder="Paste the code issued by Flowabot"
+            placeholder="Paste the code issued by EuroBot"
             value={formData.signup_code}
             onChange={handleChange}
             disabled={isLoading}
             autoComplete="off"
-            className="mt-2 w-full"
+            className="w-full"
           />
-          <p className="mt-2 text-xs text-[#64748b]">
-            Flowabot is invite-only — contact us to receive a single-use code.
+          <p className="mt-2 text-[11.5px] text-[var(--fg-faint)]">
+            EuroBot is invite-only — contact us to receive a single-use code.
           </p>
         </div>
 
@@ -176,7 +176,7 @@ export function RegisterForm() {
           <div>
             <label
               htmlFor="company_name"
-              className="block text-sm font-medium text-[#1f2937]"
+              className="mb-1.5 block text-[12.5px] font-semibold"
             >
               Company name
             </label>
@@ -188,14 +188,14 @@ export function RegisterForm() {
               value={formData.company_name}
               onChange={handleChange}
               disabled={isLoading}
-              className="mt-2 w-full"
+              className="w-full"
             />
           </div>
 
           <div>
             <label
               htmlFor="admin_email"
-              className="block text-sm font-medium text-[#1f2937]"
+              className="mb-1.5 block text-[12.5px] font-semibold"
             >
               Admin email
             </label>
@@ -207,7 +207,7 @@ export function RegisterForm() {
               value={formData.admin_email}
               onChange={handleChange}
               disabled={isLoading}
-              className="mt-2 w-full"
+              className="w-full"
             />
           </div>
         </div>
@@ -216,7 +216,7 @@ export function RegisterForm() {
           <div>
             <label
               htmlFor="admin_password"
-              className="block text-sm font-medium text-[#1f2937]"
+              className="mb-1.5 block text-[12.5px] font-semibold"
             >
               Password
             </label>
@@ -228,14 +228,14 @@ export function RegisterForm() {
               value={formData.admin_password}
               onChange={handleChange}
               disabled={isLoading}
-              className="mt-2 w-full"
+              className="w-full"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirm_password"
-              className="block text-sm font-medium text-[#1f2937]"
+              className="mb-1.5 block text-[12.5px] font-semibold"
             >
               Confirm password
             </label>
@@ -247,22 +247,22 @@ export function RegisterForm() {
               value={formData.confirm_password}
               onChange={handleChange}
               disabled={isLoading}
-              className="mt-2 w-full"
+              className="w-full"
             />
           </div>
         </div>
 
-        <label className="flex items-start gap-3 rounded-lg border border-[#dbe3f4] bg-[#f8fafc] p-3 text-sm leading-5 text-[#475569]">
+        <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-sunken)] p-3.5 text-[12.5px] leading-[1.55] text-[var(--fg-muted)]">
           <input
             type="checkbox"
             name="privacy_accepted"
             checked={formData.privacy_accepted}
             onChange={handleChange}
-            className="mt-1 h-4 w-4"
+            className="mt-0.5 h-[15px] w-[15px] accent-[var(--indigo)]"
           />
           <span>
             I agree to the demo disclaimer and{' '}
-            <Link href="/privacy" className="font-semibold text-[#5864f2]">
+            <Link href="/privacy" className="font-semibold">
               privacy policy
             </Link>
             .
@@ -274,11 +274,11 @@ export function RegisterForm() {
         </Button>
       </form>
 
-      <div className="mt-6 flex flex-wrap justify-center gap-4 text-sm text-[#64748b]">
-        <Link href="/" className="font-medium text-[#5864f2]">
+      <div className="mt-6 flex flex-wrap gap-4 text-[12.5px] text-[var(--fg-subtle)]">
+        <Link href="/" className="font-semibold">
           Sign in
         </Link>
-        <Link href="/register/customer" className="font-medium text-[#5864f2]">
+        <Link href="/register/customer" className="font-semibold">
           Customer registration
         </Link>
       </div>
