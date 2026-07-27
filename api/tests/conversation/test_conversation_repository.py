@@ -3,7 +3,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from hamcrest import assert_that, equal_to, has_key, has_length, is_, is_not, none
 
-from app.api.conversation.conversation_models import ConversationStatus
+from app.api.conversation.conversation_models import (
+    ConversationScope,
+    ConversationStatus,
+)
 from app.api.conversation.conversation_repository import ConversationRepository
 from tests.conversation.steps import ConversationDataBuilder
 
@@ -217,6 +220,104 @@ class TestConversationRepository:
         assert_that(result[0]["title"], equal_to("newest_update"))
         assert_that(result[1]["title"], equal_to("middle_update"))
         assert_that(result[2]["title"], equal_to("oldest_update"))
+
+    @staticmethod
+    async def _seed_scoped_enterprise(repo: ConversationRepository, enterprise_id: str):
+        """Three conversations: mine, a colleague's, and an unassigned one."""
+        await repo.create(
+            ConversationDataBuilder()
+            .with_enterprise_id(enterprise_id)
+            .with_title("mine")
+            .with_assigned_employee_id("emp_me")
+            .build()
+        )
+        await repo.create(
+            ConversationDataBuilder()
+            .with_enterprise_id(enterprise_id)
+            .with_title("theirs")
+            .with_assigned_employee_id("emp_other")
+            .build()
+        )
+        await repo.create(
+            ConversationDataBuilder()
+            .with_enterprise_id(enterprise_id)
+            .with_title("unassigned")
+            .build()
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_mine_scope_when_get_by_enterprise_then_returns_only_own_conversations(
+        self, test_db
+    ):
+        repo = ConversationRepository(test_db)
+        await self._seed_scoped_enterprise(repo, "ent_scope_mine")
+
+        result, total = await repo.get_by_enterprise(
+            "ent_scope_mine",
+            scope=ConversationScope.MINE.value,
+            employee_id="emp_me",
+        )
+
+        assert_that(total, equal_to(1))
+        assert_that(result[0]["title"], equal_to("mine"))
+
+    @pytest.mark.asyncio
+    async def test_given_mine_or_unassigned_scope_when_get_by_enterprise_then_excludes_other_agents(
+        self, test_db
+    ):
+        repo = ConversationRepository(test_db)
+        await self._seed_scoped_enterprise(repo, "ent_scope_queue")
+
+        result, total = await repo.get_by_enterprise(
+            "ent_scope_queue",
+            scope=ConversationScope.MINE_OR_UNASSIGNED.value,
+            employee_id="emp_me",
+        )
+
+        assert_that(total, equal_to(2))
+        assert_that(
+            sorted(item["title"] for item in result),
+            equal_to(["mine", "unassigned"]),
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_all_scope_when_get_by_enterprise_then_returns_every_conversation(
+        self, test_db
+    ):
+        repo = ConversationRepository(test_db)
+        await self._seed_scoped_enterprise(repo, "ent_scope_all")
+
+        _, total = await repo.get_by_enterprise(
+            "ent_scope_all",
+            scope=ConversationScope.ALL.value,
+            employee_id="emp_me",
+        )
+
+        assert_that(total, equal_to(3))
+
+    @pytest.mark.asyncio
+    async def test_given_scope_and_customer_mode_when_get_by_enterprise_then_applies_both_filters(
+        self, test_db
+    ):
+        repo = ConversationRepository(test_db)
+        await self._seed_scoped_enterprise(repo, "ent_scope_mode")
+        internal = (
+            ConversationDataBuilder().with_enterprise_id("ent_scope_mode").build()
+        )
+        internal["mode"] = "internal"
+        internal["title"] = "internal_mine"
+        internal["assigned_employee_id"] = "emp_me"
+        await repo.create(internal)
+
+        result, total = await repo.get_by_enterprise(
+            "ent_scope_mode",
+            mode="customer",
+            scope=ConversationScope.MINE.value,
+            employee_id="emp_me",
+        )
+
+        assert_that(total, equal_to(1))
+        assert_that(result[0]["title"], equal_to("mine"))
 
     @pytest.mark.asyncio
     async def test_given_existing_conversation_when_update_last_user_message_at_then_persists_timestamp(

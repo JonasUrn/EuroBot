@@ -11,7 +11,7 @@ export function middleware(req: NextRequest) {
   const isAdminPath = path === '/admin' || path.startsWith('/admin/');
 
   // On the admin host, redirect the bare root to the admin entry point so
-  // users who type `admin.flowabot.com` land on the login flow instead of
+  // users who type `admin.eurobot.io` land on the login flow instead of
   // a bare 404. The admin host has already been resolved at this point, so
   // this does not leak information to the customer surface.
   if (isAdminHost && path === '/') {

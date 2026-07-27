@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Avatar, Button, Input } from '@/components/ui';
 import type { OrgSettingsPublic } from '@/api';
 
 interface CompanySelectModalProps {
@@ -21,44 +22,50 @@ export function CompanySelectModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="w-full max-w-sm rounded-2xl border border-[#e4e7f0] bg-white p-5 shadow-xl">
-        <h2 className="mb-4 text-base font-semibold text-[#0f172a]">
-          Select a company
-        </h2>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(31,29,26,.34)] px-4">
+      <div className="animate-eb-fade w-full max-w-sm rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] p-5 shadow-[var(--shadow-overlay)]">
+        <h2 className="text-[15px] font-semibold">Who are you asking?</h2>
+        <p className="mt-1 mb-3.5 text-[12.5px] text-[var(--fg-subtle)]">
+          Pick the company you need help from.
+        </p>
 
-        <input
+        <Input
           type="text"
-          placeholder="Search companies..."
+          placeholder="Search companies"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="mb-3 w-full rounded-lg border border-[#e4e7f0] px-3 py-2 text-sm text-[#0f172a] outline-none focus:border-[#334155]"
           autoFocus
         />
 
-        <div className="max-h-60 overflow-y-auto">
+        <div className="mt-2.5 max-h-60 overflow-y-auto">
           {filtered.length === 0 && (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No companies found
+            <p className="py-6 text-center text-[12.5px] text-[var(--fg-subtle)]">
+              No companies found.
             </p>
           )}
           {filtered.map((company) => (
             <button
               key={company.enterprise_id}
+              type="button"
               onClick={() => onSelect(company.enterprise_id)}
-              className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#334155] hover:bg-[#f4f6fb]"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-sunken)]"
             >
-              {company.title}
+              <Avatar
+                tone="dark"
+                shape="tile"
+                size="sm"
+                initials={company.title.charAt(0)}
+              />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+                {company.title}
+              </span>
             </button>
           ))}
         </div>
 
-        <button
-          onClick={onClose}
-          className="mt-3 w-full rounded-lg border border-[#e4e7f0] py-2 text-sm font-medium text-[#334155] hover:bg-[#f4f6fb]"
-        >
+        <Button variant="secondary" onClick={onClose} className="mt-3.5 w-full">
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );

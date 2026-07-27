@@ -15,9 +15,7 @@ export default async function AdminPage({ params }: AdminPageProps) {
       requiredOrgId={organization_id}
       allowedRoles={['admin', 'employee', 'owner']}
     >
-      <div className="h-screen overflow-hidden bg-background">
-        <AdminDashboard />
-      </div>
+      <AdminDashboard />
     </ProtectedRoute>
   );
 }

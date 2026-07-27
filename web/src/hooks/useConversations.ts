@@ -64,9 +64,7 @@ export function useConversations() {
     try {
       const updated = await conversationsApi.get(id);
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === id ? { ...c, ...updated, _titleUpdated: true } : c
-        )
+        prev.map((c) => (c.id === id ? { ...c, ...updated } : c))
       );
       return updated;
     } catch {

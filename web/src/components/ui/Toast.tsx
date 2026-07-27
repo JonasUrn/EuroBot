@@ -24,16 +24,29 @@ export function Toast({
   return (
     <div
       className={cn(
-        'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-lg shadow-lg text-sm text-white flex items-center gap-3 max-w-sm',
-        type === 'error' ? 'bg-red-600' : 'bg-gray-800'
+        'animate-eb-fade fixed bottom-6 left-1/2 z-50 flex max-w-sm -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-3 text-[13px] font-medium shadow-[var(--shadow-overlay)]',
+        type === 'error'
+          ? 'bg-[var(--clay)] text-[var(--clay-deep)]'
+          : 'bg-[var(--fg)] text-[var(--fg-inverse)]'
       )}
+      role="status"
     >
       <span>{message}</span>
       <button
+        type="button"
         onClick={onDismiss}
-        className="ml-auto text-white/70 hover:text-white text-base leading-none"
+        aria-label="Dismiss"
+        className="ml-auto cursor-pointer text-current opacity-60 transition-opacity hover:opacity-100"
       >
-        ×
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="h-3.5 w-3.5"
+        >
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
       </button>
     </div>
   );

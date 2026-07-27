@@ -1,5 +1,11 @@
 export type ConversationStatus = 'bot' | 'open' | 'employee' | 'closed';
 
+/**
+ * Assignment scope for the org inbox. `all` is admin/owner only — the API
+ * rejects it for employees.
+ */
+export type ConversationScope = 'mine' | 'mine_or_unassigned' | 'all';
+
 export interface Conversation {
   id: string;
   user_id: string;

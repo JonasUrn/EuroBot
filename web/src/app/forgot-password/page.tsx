@@ -39,17 +39,17 @@ export default function ForgotPasswordPage() {
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
         {submitted && (
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded text-emerald-700 text-sm">
+          <div className="rounded-xl bg-[var(--sage)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[#41573D]">
             Reset link has been sent.
           </div>
         )}
         <div>
-          <label htmlFor="email" className="block text-sm font-medium mb-2">
+          <label htmlFor="email" className="mb-1.5 block text-[12.5px] font-semibold">
             Email
           </label>
           <Input
@@ -66,8 +66,8 @@ export default function ForgotPasswordPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-[#64748b]">
-        <Link href="/" className="text-[#5864f2] hover:underline font-medium">
+      <p className="mt-6 text-[12.5px] text-[var(--fg-subtle)]">
+        <Link href="/" className="font-semibold">
           Back to sign in
         </Link>
       </p>

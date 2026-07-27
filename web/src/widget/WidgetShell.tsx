@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context';
 import { useChatContext } from '@/context';
 import { ChatWindow } from '@/components/chat/ChatWindow';
+import { orgSettingsApi } from '@/api';
 
 const convKey = (eid: string) => `widget_conv_${eid}`;
 
@@ -12,10 +13,27 @@ interface WidgetShellProps {
 export function WidgetShell({ enterpriseId }: WidgetShellProps) {
   const [open, setOpen] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [orgName, setOrgName] = useState('Support');
   const hasInitialized = useRef(false);
 
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { createConversation, setActiveConversationId } = useChatContext();
+
+  useEffect(() => {
+    let cancelled = false;
+    orgSettingsApi
+      .listPublic()
+      .then((orgs) => {
+        const match = orgs.find((org) => org.enterprise_id === enterpriseId);
+        if (!cancelled && match) setOrgName(match.title);
+      })
+      .catch(() => {
+        // Falls back to the generic "Support" label.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enterpriseId]);
 
   useEffect(() => {
     if (!isAuthenticated || authLoading || hasInitialized.current) return;
@@ -61,16 +79,17 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
 
   return (
     <div
+      className="font-sans"
       style={{
         position: 'fixed',
-        bottom: '24px',
         right: '24px',
+        bottom: '24px',
         zIndex: 2147483647,
-        fontFamily: 'system-ui, -apple-system, sans-serif',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-end',
         gap: '12px',
+        color: 'var(--fg)',
       }}
     >
       {open && (
@@ -78,162 +97,122 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
           className="widget-panel"
           style={{
             width: '380px',
-            height: '600px',
-            background: '#ffffff',
-            borderRadius: '16px',
-            boxShadow:
-              '0 8px 32px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.08)',
+            height: '560px',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            border: '1px solid #dbe3f4',
+            background: 'var(--bg-raised)',
+            border: '1px solid var(--border)',
+            borderRadius: '20px',
+            boxShadow: 'var(--shadow-overlay)',
           }}
         >
-          {/* Header */}
-          <div
-            style={{
-              background: '#5864f2',
-              padding: '12px 16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  background: '#4ade80',
-                }}
-              />
-              <span
-                style={{ color: '#ffffff', fontWeight: 600, fontSize: '14px' }}
-              >
-                Support
-              </span>
+          <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-soft)] px-4 py-3.5">
+            <div className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[10px] bg-[var(--fg)] text-[12px] font-bold text-[var(--fg-inverse)]">
+              {orgName.charAt(0).toUpperCase()}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={handleNewChat}
-                title="New chat"
-                style={{
-                  background: 'rgba(255,255,255,0.15)',
-                  border: 'none',
-                  borderRadius: '6px',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '4px 10px',
-                  letterSpacing: '0.3px',
-                }}
-              >
-                New Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                title="Close"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'rgba(255,255,255,0.8)',
-                  cursor: 'pointer',
-                  fontSize: '20px',
-                  lineHeight: 1,
-                  padding: '2px 4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                ×
-              </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13.5px] font-semibold">{orgName}</p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--sage-dot)]" />
+                <span className="text-[11px] text-[var(--fg-subtle)]">
+                  Usually replies in a minute
+                </span>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void handleNewChat()}
+              title="Start a new question"
+              className="shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[var(--fg-subtle)] transition-colors hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+            >
+              New
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              title="Close"
+              aria-label="Close"
+              className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg text-[var(--fg-subtle)] transition-colors hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                className="h-[15px] w-[15px]"
+              >
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
           </div>
 
-          {/* Chat body */}
-          <div style={{ flex: 1, overflow: 'hidden', background: '#f4f5ff' }}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {authLoading || !initialized ? (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
+              <div className="grid flex-1 place-items-center">
                 <div className="flex gap-1">
-                  <span className="animate-bounce-dot dot-1 h-2 w-2 rounded-full bg-primary" />
-                  <span className="animate-bounce-dot dot-2 h-2 w-2 rounded-full bg-primary" />
-                  <span className="animate-bounce-dot dot-3 h-2 w-2 rounded-full bg-primary" />
+                  <span className="animate-eb-dot dot-1 h-[5px] w-[5px] rounded-full bg-[var(--fg-subtle)]" />
+                  <span className="animate-eb-dot dot-2 h-[5px] w-[5px] rounded-full bg-[var(--fg-subtle)]" />
+                  <span className="animate-eb-dot dot-3 h-[5px] w-[5px] rounded-full bg-[var(--fg-subtle)]" />
                 </div>
               </div>
             ) : (
-              <ChatWindow onNewChat={handleNewChat} />
+              <ChatWindow onNewChat={handleNewChat} compact />
             )}
           </div>
+
+          <p className="shrink-0 pb-3 text-center font-mono text-[9.5px] tracking-[0.09em] text-[#B0A99F] uppercase">
+            Powered by EuroBot
+          </p>
         </div>
       )}
 
-      {/* Toggle button */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
+        aria-label={open ? 'Close chat' : 'Open chat'}
         style={{
           width: '56px',
           height: '56px',
-          borderRadius: '50%',
-          background: '#5864f2',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: '0 4px 16px rgba(88, 100, 242, 0.45)',
-          transition: 'transform 0.15s ease, box-shadow 0.15s ease',
           flexShrink: 0,
+          display: 'grid',
+          placeItems: 'center',
+          border: 'none',
+          borderRadius: '999px',
+          background: 'var(--indigo)',
+          color: '#FFFFFF',
+          cursor: 'pointer',
+          boxShadow: '0 12px 28px -10px rgba(91,106,207,.55)',
+          transition: 'transform .15s ease, background .15s ease',
         }}
         onMouseEnter={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.transform =
-            'scale(1.08)';
-          (e.currentTarget as HTMLButtonElement).style.boxShadow =
-            '0 6px 20px rgba(88, 100, 242, 0.55)';
+          const el = e.currentTarget as HTMLButtonElement;
+          el.style.transform = 'scale(1.06)';
+          el.style.background = 'var(--indigo-deep)';
         }}
         onMouseLeave={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.transform = 'scale(1)';
-          (e.currentTarget as HTMLButtonElement).style.boxShadow =
-            '0 4px 16px rgba(88, 100, 242, 0.45)';
+          const el = e.currentTarget as HTMLButtonElement;
+          el.style.transform = 'scale(1)';
+          el.style.background = 'var(--indigo)';
         }}
       >
         {open ? (
           <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="22"
-            height="22"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#ffffff"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            style={{ width: 22, height: 22 }}
           >
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         ) : (
           <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#ffffff"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            style={{ width: 24, height: 24 }}
           >
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>

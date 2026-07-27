@@ -35,7 +35,7 @@ export function Tooltip({
       {visible && (
         <div
           className={cn(
-            'absolute z-50 px-2 py-1 text-xs font-medium text-white bg-gray-900 rounded-md whitespace-nowrap pointer-events-none',
+            'pointer-events-none absolute z-50 rounded-lg bg-[var(--fg)] px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--fg-inverse)]',
             positions[position],
             className
           )}

@@ -223,7 +223,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const org = activeConversation
       ? orgCache.get(activeConversation.enterprise_id)
       : null;
-    document.title = org ? `Flowabot | ${org.title}` : 'Flowabot';
+    document.title = org ? `EuroBot | ${org.title}` : 'EuroBot';
   }, [activeConversation, orgCache]);
 
   const sendMessage = useCallback(

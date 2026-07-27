@@ -3,6 +3,7 @@ import type {
   Conversation,
   ConversationUpdateRequest,
   ConversationListResponse,
+  ConversationScope,
   ConversationStatus,
 } from '@/types';
 
@@ -15,12 +16,18 @@ export const conversationsApi = {
 
   list: () => apiClient<ConversationListResponse>('/conversations'),
 
-  listOrg: (page: number, pageSize: number, status?: ConversationStatus) => {
+  listOrg: (
+    page: number,
+    pageSize: number,
+    status?: ConversationStatus,
+    scope?: ConversationScope
+  ) => {
     const params = new URLSearchParams({
       page: String(page),
       page_size: String(pageSize),
     });
     if (status) params.set('status', status);
+    if (scope) params.set('scope', scope);
     return apiClient<ConversationListResponse>(
       `/conversations/organization?${params.toString()}`
     );

@@ -42,17 +42,17 @@ export function PDFViewer({ fileData }: PDFViewerProps) {
     <div className="flex flex-col h-full">
       {isLoading && (
         <div className="flex items-center justify-center h-full">
-          <Spinner size="lg" />
+          <Spinner size="lg" className="text-[var(--fg-faint)]" />
         </div>
       )}
 
       {error && (
         <div className="flex items-center justify-center h-full">
-          <p className="text-red-500">Failed to load PDF: {error}</p>
+          <p className="text-[var(--clay-deep)]">Failed to load PDF: {error}</p>
         </div>
       )}
 
-      <div className="flex-1 overflow-auto flex justify-center bg-[#f8faff]">
+      <div className="flex-1 overflow-auto flex justify-center bg-[var(--bg-sunken)]">
         <Document
           file={pdfFile}
           onLoadSuccess={onDocumentLoadSuccess}
@@ -70,23 +70,21 @@ export function PDFViewer({ fileData }: PDFViewerProps) {
       </div>
 
       {numPages && (
-        <div className="flex items-center justify-center gap-4 p-3 border-t border-[#e5e7eb] bg-[#fafbff]">
+        <div className="flex items-center justify-center gap-4 p-3 border-t border-[var(--border-soft)] bg-[var(--bg-raised)]">
           <Button
             variant="secondary"
             size="sm"
-            className="border-[#dbe3f4] bg-white text-[#374151] hover:bg-[#eef2ff]"
             onClick={goToPrevPage}
             disabled={pageNumber <= 1}
           >
             Previous
           </Button>
-          <span className="text-sm text-[#374151]">
+          <span className="font-mono text-[11.5px] text-[var(--fg-subtle)]">
             Page {pageNumber} of {numPages}
           </span>
           <Button
             variant="secondary"
             size="sm"
-            className="border-[#dbe3f4] bg-white text-[#374151] hover:bg-[#eef2ff]"
             onClick={goToNextPage}
             disabled={pageNumber >= numPages}
           >

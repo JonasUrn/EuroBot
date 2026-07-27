@@ -16,9 +16,9 @@ export default function ChatPage() {
 
   return (
     <ProtectedRoute requiredOrgId={organization_id} allowedRoles={['user']}>
-      <div className="flex h-screen overflow-hidden bg-[#eef1f7] p-2">
+      <div className="flex h-[100dvh] gap-3.5 overflow-hidden bg-[var(--bg)] p-4">
         <Sidebar onNewChat={() => void handleNewChat()} />
-        <main className="flex-1 overflow-hidden rounded-2xl border border-[#e4e7f0] bg-[#f4f6fb]">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] shadow-[var(--shadow-card)]">
           <ChatWindow
             key={activeConversationId ?? 'none'}
             onNewChat={() => void handleNewChat()}

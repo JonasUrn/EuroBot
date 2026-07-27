@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Input } from '@/components/ui';
+import { Button, Input, labelClass } from '@/components/ui';
 import { adminApi } from '@/api';
 import type { CascadeDeleteResponse } from '@/types';
 
@@ -36,30 +36,29 @@ export function DeleteEnterpriseDialog({
       const result = await adminApi.deleteEnterprise(enterpriseId);
       onDeleted(result);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Failed to delete enterprise.';
-      setError(msg);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'That workspace could not be deleted.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4">
-      <div className="w-full max-w-md rounded-xl border border-red-900/40 bg-slate-900 p-6 shadow-xl">
-        <h3 className="text-lg font-semibold text-red-300">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(31,29,26,.34)] px-4">
+      <div className="animate-eb-fade w-full max-w-md rounded-[18px] border border-[rgba(176,92,69,.3)] bg-[var(--bg-raised)] p-5 shadow-[var(--shadow-overlay)]">
+        <h3 className="text-[15px] font-semibold text-[var(--clay-deep)]">
           Delete {enterpriseName}?
         </h3>
-        <p className="mt-2 text-sm text-slate-300">
-          This cascades through all enterprise data: users, conversations,
-          documents (including vector embeddings), chat history, tokens, and
-          settings. This cannot be undone.
+        <p className="mt-2 text-[12.5px] leading-[1.6] text-[var(--fg-muted)]">
+          This cascades through every piece of workspace data: people,
+          conversations, documents (including their embeddings), chat history,
+          tokens and settings. It cannot be undone.
         </p>
 
-        <label
-          htmlFor="confirm-name"
-          className="mt-5 block text-sm font-medium text-slate-200"
-        >
+        <label htmlFor="confirm-name" className={`mt-5 ${labelClass}`}>
           Type the company name to confirm
         </label>
         <Input
@@ -69,33 +68,31 @@ export function DeleteEnterpriseDialog({
           onChange={(e) => setConfirmText(e.target.value)}
           disabled={submitting}
           placeholder={enterpriseName}
-          className="mt-2 border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:ring-red-500"
         />
 
         {error && (
-          <div className="mt-4 rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+          <p className="mt-4 rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] text-[var(--clay-deep)]">
             {error}
-          </div>
+          </p>
         )}
 
-        <div className="mt-6 flex justify-end gap-3">
+        <div className="mt-5 flex justify-end gap-2">
           <Button
             type="button"
             variant="secondary"
             onClick={onClose}
             disabled={submitting}
-            className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
           >
             Cancel
           </Button>
           <Button
             type="button"
             variant="danger"
-            onClick={handleDelete}
+            onClick={() => void handleDelete()}
             disabled={!canDelete || submitting}
             isLoading={submitting}
           >
-            {submitting ? 'Deleting…' : 'Delete permanently'}
+            Delete permanently
           </Button>
         </div>
       </div>

@@ -5,8 +5,28 @@ interface AuthShellProps {
   title: string;
   subtitle: string;
   children: ReactNode;
+  /** Replaces the default marketing panel on the right. */
   sideContent?: ReactNode;
+  /** Widens the form column — for the multi-step company registration. */
   wide?: boolean;
+}
+
+function MarketingPanel() {
+  return (
+    <div className="flex flex-1 flex-col justify-between overflow-hidden rounded-[22px] border border-[var(--border-soft)] bg-[var(--bg-header)] p-9">
+      <p className="font-mono text-[10px] tracking-[0.14em] text-[var(--fg-faint)] uppercase">
+        Customer support, quieter
+      </p>
+      <div>
+        <p className="max-w-[26ch] text-[24px] leading-[1.45] font-medium tracking-[-0.015em] text-pretty">
+          Your bot answers the easy nine out of ten. You keep the tenth.
+        </p>
+      </div>
+      <p className="text-[12.5px] text-[var(--fg-subtle)]">
+        One inbox for everything the bot could not finish on its own.
+      </p>
+    </div>
+  );
 }
 
 export function AuthShell({
@@ -17,35 +37,39 @@ export function AuthShell({
   sideContent,
   wide = false,
 }: AuthShellProps) {
-  const hasSideContent = Boolean(sideContent);
-
   return (
-    <main className="min-h-screen bg-[#f4f5ff] px-4 py-10 text-[#111827]">
-      <div
-        className={`mx-auto grid min-h-[calc(100vh-5rem)] items-center gap-6 ${
-          wide
-            ? hasSideContent
-              ? 'max-w-5xl lg:grid-cols-[0.9fr_1.1fr]'
-              : 'max-w-3xl'
-            : 'max-w-md'
-        }`}
-      >
-        {sideContent}
-        <section className="w-full rounded-lg border border-[#dbe3f4] bg-white p-8 shadow-sm">
-          <div className="mb-8 text-center">
-            <p className="text-3xl font-semibold text-[#5864f2]">Flowabot</p>
-            {eyebrow && (
-              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#5864f2]">
-                {eyebrow}
-              </p>
-            )}
-            <h1 className="mt-3 text-2xl font-semibold text-[#111827]">
-              {title}
-            </h1>
-            <p className="mt-2 text-sm text-[#64748b]">{subtitle}</p>
+    <main className="flex min-h-[100dvh] bg-[var(--bg)] text-[var(--fg)]">
+      <div className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto px-5 py-10 md:px-10">
+        <div className={`w-full ${wide ? 'max-w-[560px]' : 'max-w-[392px]'}`}>
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-[30px] w-[30px] place-items-center rounded-[10px] bg-[var(--fg)] text-[12.5px] font-bold text-[var(--fg-inverse)]">
+              E
+            </div>
+            <span className="text-[15px] font-semibold tracking-[-0.01em]">
+              EuroBot
+            </span>
           </div>
-          {children}
-        </section>
+
+          {eyebrow && (
+            <p className="mt-7 font-mono text-[10px] tracking-[0.14em] text-[var(--fg-faint)] uppercase">
+              {eyebrow}
+            </p>
+          )}
+          <h1
+            className={`text-[26px] font-semibold tracking-[-0.02em] ${eyebrow ? 'mt-2' : 'mt-7'}`}
+          >
+            {title}
+          </h1>
+          <p className="mt-2 text-[14px] leading-[1.55] text-[var(--fg-muted)]">
+            {subtitle}
+          </p>
+
+          <div className="mt-6">{children}</div>
+        </div>
+      </div>
+
+      <div className="hidden w-[44%] max-w-[620px] shrink-0 py-5 pr-5 lg:flex">
+        {sideContent ?? <MarketingPanel />}
       </div>
     </main>
   );

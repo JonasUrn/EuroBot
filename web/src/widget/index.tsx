@@ -12,10 +12,14 @@ function bootstrap() {
 
   if (!enterpriseId) {
     console.warn(
-      '[Flowabot] Missing data-enterprise-id attribute on widget script.'
+      '[EuroBot] Missing data-enterprise-id attribute on widget script.'
     );
     return;
   }
+
+  // The __FLOWABOT_* globals, the `flowabot-widget` host id and the
+  // `flowabot_widget_token` storage key are part of the contract with sites
+  // that already embed the widget — renaming them would break live installs.
 
   if (backendUrl) {
     (window as { __FLOWABOT_BACKEND_URL__?: string }).__FLOWABOT_BACKEND_URL__ =

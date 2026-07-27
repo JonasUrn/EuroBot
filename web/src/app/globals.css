@@ -1,87 +1,161 @@
 @import 'tailwindcss';
 
 :root {
-  --background: #f4f5ff;
-  --background-secondary: #ffffff;
-  --background-tertiary: #eef1ff;
-  --foreground: #111827;
-  --foreground-muted: #64748b;
+  /* Surfaces — warm paper */
+  --bg: #f5f2ed;
+  --bg-raised: #ffffff;
+  --bg-sunken: #fbfaf8;
+  --bg-header: #eae6df;
 
-  --primary: #5864f2;
-  --primary-hover: #4a55e0;
-  --primary-light: #eef1ff;
+  /* Ink */
+  --fg: #1f1d1a;
+  --fg-strong: #2e2b27;
+  --fg-muted: #6e6862;
+  --fg-subtle: #8a837b;
+  --fg-faint: #9a938a;
+  --fg-inverse: #f5f2ed;
 
-  --accent: #5864f2;
-  --border: #dbe3f4;
+  /* Lines */
+  --border: rgba(31, 29, 26, 0.09);
+  --border-strong: rgba(31, 29, 26, 0.12);
+  --border-soft: rgba(31, 29, 26, 0.06);
 
-  --user-bubble: #5864f2;
-  --assistant-bubble: #ffffff;
-  --employee-bubble: #065f46;
+  /* Accent — indigo */
+  --indigo: #5b6acf;
+  --indigo-tint: #eef0fc;
+  --indigo-deep: #4655b8;
 
-  --sidebar-width: 280px;
+  /* Sage — success, agent handling */
+  --sage: #edf3ec;
+  --sage-deep: #4f6b4b;
+  --sage-dot: #7a9b74;
+
+  /* Amber — waiting, pending */
+  --amber: #fbf2e2;
+  --amber-deep: #8a6220;
+  --amber-dot: #c08b31;
+
+  /* Clay — destructive */
+  --clay: #f8ebe7;
+  --clay-deep: #a04e38;
+
+  /* Grey — neutral, resolved */
+  --grey: #f1eee8;
+  --grey-deep: #6e6862;
+
+  --shadow-card: 0 1px 2px rgba(31, 29, 26, 0.04);
+  --shadow-overlay:
+    0 24px 60px -20px rgba(31, 29, 26, 0.28), 0 2px 6px rgba(31, 29, 26, 0.06);
+  --shadow-float: 0 18px 44px -22px rgba(31, 29, 26, 0.22);
+
+  --sidebar-width: 250px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-background-secondary: var(--background-secondary);
-  --color-background-tertiary: var(--background-tertiary);
-  --color-foreground: var(--foreground);
-  --color-foreground-muted: var(--foreground-muted);
-  --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-light: var(--primary-light);
-  --color-accent: var(--accent);
-  --color-border: var(--border);
-  --color-user-bubble: var(--user-bubble);
-  --color-assistant-bubble: var(--assistant-bubble);
-  --color-employee-bubble: var(--employee-bubble);
-  --font-sans: var(--font-manrope);
+  --color-bg: var(--bg);
+  --color-bg-raised: var(--bg-raised);
+  --color-bg-sunken: var(--bg-sunken);
+  --color-bg-header: var(--bg-header);
+
+  --color-fg: var(--fg);
+  --color-fg-strong: var(--fg-strong);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-faint: var(--fg-faint);
+  --color-fg-inverse: var(--fg-inverse);
+
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-line-soft: var(--border-soft);
+
+  --color-indigo: var(--indigo);
+  --color-indigo-tint: var(--indigo-tint);
+  --color-indigo-deep: var(--indigo-deep);
+  --color-sage: var(--sage);
+  --color-sage-deep: var(--sage-deep);
+  --color-sage-dot: var(--sage-dot);
+  --color-amber: var(--amber);
+  --color-amber-deep: var(--amber-deep);
+  --color-amber-dot: var(--amber-dot);
+  --color-clay: var(--clay);
+  --color-clay-deep: var(--clay-deep);
+  --color-grey: var(--grey);
+  --color-grey-deep: var(--grey-deep);
+
+  --font-sans: var(--font-jakarta);
+  --font-mono: var(--font-plex-mono);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), sans-serif;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--indigo);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--indigo-deep);
+}
+
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--indigo-tint);
+  color: var(--fg);
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #eef1ff;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c7d2fe;
-  border-radius: 4px;
+  background: rgba(31, 29, 26, 0.14);
+  border-radius: 6px;
+  border: 3px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
+  background: rgba(31, 29, 26, 0.26);
+  background-clip: content-box;
 }
 
-/* Selection styling */
-::selection {
-  background: var(--primary);
-  color: var(--foreground);
-}
-
-/* Bouncing dots animation for thinking indicator */
-@keyframes bounce-dot {
+/* Typing indicator */
+@keyframes eb-dot {
   0%,
   80%,
   100% {
     transform: translateY(0);
+    opacity: 0.45;
   }
   40% {
-    transform: translateY(-6px);
+    transform: translateY(-4px);
+    opacity: 1;
   }
 }
 
-.animate-bounce-dot {
-  animation: bounce-dot 1.4s infinite ease-in-out;
+.animate-eb-dot {
+  animation: eb-dot 1.4s infinite ease-in-out;
 }
 
 .dot-1 {
@@ -96,18 +170,18 @@ body {
   animation-delay: 320ms;
 }
 
-/* Typewriter animation for conversation titles */
-@keyframes typewriter {
+/* Reveal */
+@keyframes eb-fade {
   from {
-    max-width: 0;
+    opacity: 0;
+    transform: translateY(6px);
   }
   to {
-    max-width: 100%;
+    opacity: 1;
+    transform: none;
   }
 }
 
-.animate-typewriter {
-  overflow: hidden;
-  white-space: nowrap;
-  animation: typewriter 1s steps(30, end) forwards;
+.animate-eb-fade {
+  animation: eb-fade 0.22s ease-out;
 }

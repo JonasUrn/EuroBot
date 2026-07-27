@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
-import { Button } from '@/components/ui';
+import { Badge, Button } from '@/components/ui';
 
 interface AdminShellProps {
   children: ReactNode;
@@ -14,37 +14,34 @@ export function AdminShell({ children, title, subtitle }: AdminShellProps) {
   const { admin, logout } = useAdminAuth();
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-indigo-400">
-              Flowabot Platform
-            </p>
-            <h1 className="mt-1 text-lg font-semibold">Creator admin</h1>
+    <main className="flex min-h-[100dvh] flex-col bg-[var(--bg)] text-[var(--fg)]">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-5 border-b border-[var(--border)] px-6 pt-5.5 pb-4.5 md:px-7">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em]">
+              EuroBot control
+            </h1>
+            <Badge variant="dark" mono>
+              Internal
+            </Badge>
           </div>
-          <div className="flex items-center gap-4">
-            {admin && (
-              <span className="text-sm text-slate-400">{admin.email}</span>
-            )}
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={logout}
-              className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-            >
-              Sign out
-            </Button>
-          </div>
+          <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+            {subtitle ?? title}
+          </p>
+        </div>
+        <div className="flex items-center gap-3.5">
+          {admin && (
+            <span className="font-mono text-[11.5px] text-[var(--fg-faint)]">
+              {admin.email}
+            </span>
+          )}
+          <Button type="button" variant="secondary" size="sm" onClick={logout}>
+            Sign out
+          </Button>
         </div>
       </header>
-      <section className="mx-auto max-w-7xl px-6 py-10">
-        <div className="mb-8">
-          <h2 className="text-2xl font-semibold">{title}</h2>
-          {subtitle && (
-            <p className="mt-1 text-sm text-slate-400">{subtitle}</p>
-          )}
-        </div>
+
+      <section className="min-h-0 flex-1 overflow-y-auto px-6 pt-5.5 pb-10 md:px-7">
         {children}
       </section>
     </main>

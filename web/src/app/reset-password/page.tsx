@@ -40,12 +40,12 @@ function ResetPasswordContent() {
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
         <div>
-          <label htmlFor="password" className="block text-sm font-medium mb-2">
+          <label htmlFor="password" className="mb-1.5 block text-[12.5px] font-semibold">
             New password
           </label>
           <Input
@@ -62,8 +62,8 @@ function ResetPasswordContent() {
           {isSubmitting ? 'Saving...' : 'Save Password'}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-[#64748b]">
-        <Link href="/" className="text-[#5864f2] hover:underline font-medium">
+      <p className="mt-6 text-[12.5px] text-[var(--fg-subtle)]">
+        <Link href="/" className="font-semibold">
           Back to sign in
         </Link>
       </p>

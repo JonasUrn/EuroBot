@@ -23,6 +23,7 @@ from app.api.conversation.conversation_models import (
     ConversationListResponse,
     ConversationMode,
     ConversationResponse,
+    ConversationScope,
     ConversationStatus,
     ConversationUpdate,
 )
@@ -102,13 +103,27 @@ async def list_org_conversations(
     page_size: int = Query(default=20, ge=1, le=100),
     status: ConversationStatus | None = None,
     mode: ConversationMode | None = ConversationMode.CUSTOMER,
+    scope: ConversationScope | None = None,
 ) -> ConversationListResponse:
+    # Only admins and owners may look at conversations assigned to other
+    # agents; everyone else is limited to their own queue.
+    if scope == ConversationScope.ALL and current_user.role not in (
+        UserRole.ADMIN,
+        UserRole.OWNER,
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins can view every conversation in the organization",
+        )
+
     return await service.list_org_conversations(
         enterprise_id=current_user.enterprise_id,
         page=page,
         page_size=page_size,
         status=status,
         mode=mode,
+        scope=scope,
+        employee_id=current_user.id,
     )
 
 

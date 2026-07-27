@@ -57,16 +57,16 @@ export function DOCXViewer({ fileData }: DOCXViewerProps) {
   if (error) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-red-500">Failed to load document: {error}</p>
+        <p className="text-[var(--clay-deep)]">Failed to load document: {error}</p>
       </div>
     );
   }
 
   return (
-    <div className="h-full overflow-auto bg-[#f8faff]">
+    <div className="h-full overflow-auto bg-[var(--bg-sunken)]">
       {isLoading && (
         <div className="flex items-center justify-center h-full">
-          <Spinner size="lg" />
+          <Spinner size="lg" className="text-[var(--fg-faint)]" />
         </div>
       )}
       <div

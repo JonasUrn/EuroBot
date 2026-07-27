@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context';
 import { orgSettingsApi } from '@/api';
+import { Button, Card, CardHeader, Input } from '@/components/ui';
 
 const MAX_ORIGINS = 5;
 const HTTPS_RE =
@@ -12,12 +13,50 @@ function isValidOrigin(s: string): boolean {
   return HTTPS_RE.test(s.trim().replace(/\/+$/, ''));
 }
 
+const ATTRIBUTES = [
+  {
+    name: 'src',
+    desc: 'Where the chat code lives. Leave it exactly as shown.',
+  },
+  { name: 'data-backend', desc: 'The EuroBot server your chat talks to.' },
+  {
+    name: 'data-enterprise-id',
+    desc: 'Your workspace ID, so messages land in your inbox.',
+  },
+];
+
+function Step({
+  number,
+  title,
+  children,
+  aside,
+}: {
+  number: number;
+  title: string;
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
+  return (
+    <Card className="flex gap-4 p-5">
+      <div className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-[var(--indigo-tint)] font-mono text-[12px] font-medium text-[var(--indigo-deep)]">
+        {number}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3.5">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          {aside}
+        </div>
+        {children}
+      </div>
+    </Card>
+  );
+}
+
 export function WidgetSettingsView() {
   const { user } = useAuth();
   const canEdit = user?.role === 'owner' || user?.role === 'admin';
 
   const [copied, setCopied] = useState(false);
-
   const [origins, setOrigins] = useState<string[]>([]);
   const [originsLoading, setOriginsLoading] = useState(true);
   const [originInput, setOriginInput] = useState('');
@@ -34,10 +73,13 @@ export function WidgetSettingsView() {
       ? window.location.origin
       : 'https://your-domain.com';
 
-  const snippet = `<script
+  const enterpriseId = user?.enterprise_id ?? 'YOUR_WORKSPACE_ID';
+
+  const snippet = `<!-- EuroBot chat -->
+<script
   src="${frontendUrl}/widget.js"
   data-backend="${backendUrl}"
-  data-enterprise-id="${user?.enterprise_id ?? 'YOUR_ENTERPRISE_ID'}"
+  data-enterprise-id="${enterpriseId}"
 ></script>`;
 
   useEffect(() => {
@@ -51,35 +93,7 @@ export function WidgetSettingsView() {
   const handleCopy = async () => {
     await navigator.clipboard.writeText(snippet);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleAddOrigin = async () => {
-    const value = originInput.trim().replace(/\/+$/, '');
-    setOriginError(null);
-
-    if (!isValidOrigin(value)) {
-      setOriginError(
-        'Enter a valid https:// origin, e.g. https://yoursite.com'
-      );
-      return;
-    }
-    if (origins.includes(value)) {
-      setOriginError('This domain is already in the list.');
-      return;
-    }
-    if (origins.length >= MAX_ORIGINS) {
-      setOriginError(`Maximum ${MAX_ORIGINS} domains allowed.`);
-      return;
-    }
-
-    const next = [...origins, value];
-    const success = await saveOrigins(next);
-    if (success) setOriginInput('');
-  };
-
-  const handleRemoveOrigin = (origin: string) => {
-    saveOrigins(origins.filter((o) => o !== origin));
+    setTimeout(() => setCopied(false), 1800);
   };
 
   const saveOrigins = async (next: string[]): Promise<boolean> => {
@@ -90,238 +104,186 @@ export function WidgetSettingsView() {
       setOrigins(updated.allowed_origins ?? []);
       return true;
     } catch (err) {
-      setOriginError(err instanceof Error ? err.message : 'Failed to save');
+      setOriginError(
+        err instanceof Error ? err.message : 'That change was not saved.'
+      );
       return false;
     } finally {
       setOriginSaving(false);
     }
   };
 
+  const handleAddOrigin = async () => {
+    const value = originInput.trim().replace(/\/+$/, '');
+    setOriginError(null);
+
+    if (!isValidOrigin(value)) {
+      setOriginError(
+        'Start with https:// and leave off the trailing slash, e.g. https://yoursite.com'
+      );
+      return;
+    }
+    if (origins.includes(value)) {
+      setOriginError('That address is already on the list.');
+      return;
+    }
+    if (origins.length >= MAX_ORIGINS) {
+      setOriginError(`You can list up to ${MAX_ORIGINS} addresses.`);
+      return;
+    }
+
+    const success = await saveOrigins([...origins, value]);
+    if (success) setOriginInput('');
+  };
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-[#0f172a]">
-          Widget settings
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
+        <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
+          Install on your site
         </h1>
-        <p className="mt-1 text-sm text-[#64748b]">
-          Embed the Flowabot chat widget on any website by pasting the snippet
-          below into your HTML.
+        <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+          Two steps. Ten minutes. Your web person can do this once and never
+          again.
         </p>
       </div>
 
-      {/* Setup guide */}
-      <div className="rounded-xl border border-[#dbe3f4] bg-white p-6 shadow-sm space-y-3">
-        <h2 className="text-sm font-semibold text-[#374151]">
-          Getting started
-        </h2>
-        <p className="text-sm text-[#374151]">
-          To enable the widget on your website, complete two steps:
-        </p>
-        <ol className="list-decimal pl-5 space-y-2 text-sm text-[#374151]">
-          <li>
-            <span className="font-medium">Add your site domain</span> to the
-            allowed domains list below. This authorises your website to
-            communicate with the Flowabot backend (CORS). Use the exact origin,
-            e.g.{' '}
-            <code className="rounded bg-[#f1f5ff] px-1 py-0.5 font-mono text-xs text-[#5864f2]">
-              https://yoursite.com
-            </code>
-            .
-          </li>
-          <li>
-            <span className="font-medium">Paste the embed snippet</span> into
-            your HTML just before the closing{' '}
-            <code className="rounded bg-[#dbeafe] px-1 py-0.5 font-mono text-xs">
-              &lt;/body&gt;
-            </code>{' '}
-            tag.
-          </li>
-        </ol>
-      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-12 md:px-7">
+        <div className="flex max-w-[720px] flex-col gap-4.5">
+          <Step number={1} title="Tell us which websites may use the chat">
+            <p className="mt-1.5 text-[13px] leading-[1.6] text-[var(--fg-muted)]">
+              Only the addresses listed here can load your chat. Up to{' '}
+              {MAX_ORIGINS}, each starting with{' '}
+              <span className="font-mono text-[12px]">https://</span> and no
+              slash at the end.
+            </p>
 
-      {/* Allowed domains */}
-      <div className="rounded-xl border border-[#dbe3f4] bg-white p-6 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-[#374151]">
-            Allowed domains
-          </h2>
-          <p className="mt-1 text-xs text-[#64748b]">
-            Only websites listed here can load the widget. Supports up to{' '}
-            {MAX_ORIGINS} domains. Use the full{' '}
-            <code className="font-mono">https://</code> origin without a
-            trailing slash.
-          </p>
-        </div>
-
-        {originsLoading ? (
-          <div className="h-8 animate-pulse rounded bg-[#f1f5f9]" />
-        ) : (
-          <ul className="space-y-2">
-            {origins.length === 0 && (
-              <li className="text-sm text-[#94a3b8]">No domains added yet.</li>
-            )}
-            {origins.map((origin) => (
-              <li
-                key={origin}
-                className="flex items-center justify-between rounded-lg border border-[#e2e8f0] bg-[#f8faff] px-3 py-2"
-              >
-                <span className="font-mono text-xs text-[#1e293b]">
-                  {origin}
-                </span>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveOrigin(origin)}
-                    disabled={originSaving}
-                    className="ml-3 text-xs text-[#ef4444] hover:text-[#b91c1c] disabled:opacity-50"
+            <div className="mt-3.5 flex flex-col gap-2">
+              {originsLoading ? (
+                <div className="h-10 animate-pulse rounded-xl bg-[var(--bg-sunken)]" />
+              ) : origins.length === 0 ? (
+                <p className="text-[12.5px] text-[var(--fg-faint)]">
+                  No addresses yet — the chat will not load anywhere until you
+                  add one.
+                </p>
+              ) : (
+                origins.map((origin) => (
+                  <div
+                    key={origin}
+                    className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-sunken)] px-3.5 py-2.5"
                   >
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                    <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-[var(--sage-dot)]" />
+                    <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+                      {origin}
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void saveOrigins(origins.filter((o) => o !== origin))
+                        }
+                        disabled={originSaving}
+                        className="shrink-0 cursor-pointer rounded-lg px-1.5 py-1 text-[12px] font-semibold text-[var(--clay-deep)] transition-colors hover:bg-[var(--clay)] disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
 
-        {canEdit && (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={originInput}
-                onChange={(e) => {
-                  setOriginInput(e.target.value);
-                  setOriginError(null);
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddOrigin()}
-                placeholder="https://yoursite.com"
-                disabled={originSaving || origins.length >= MAX_ORIGINS}
-                className="flex-1 rounded-lg border border-[#dce3f3] bg-white px-3 py-2 text-sm text-[#1f2937] placeholder:text-[#9ca3af] focus:border-[#5864f2] focus:outline-none focus:ring-1 focus:ring-[#5864f2] disabled:cursor-not-allowed disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={handleAddOrigin}
-                disabled={
-                  originSaving ||
-                  !originInput.trim() ||
-                  origins.length >= MAX_ORIGINS
-                }
-                className="rounded-lg bg-[#5864f2] px-4 py-2 text-sm font-medium text-white hover:bg-[#4a55e0] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {originSaving ? 'Saving…' : 'Add'}
-              </button>
+              {canEdit && (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      value={originInput}
+                      onChange={(e) => {
+                        setOriginInput(e.target.value);
+                        setOriginError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleAddOrigin();
+                      }}
+                      placeholder="https://yoursite.com"
+                      disabled={originSaving || origins.length >= MAX_ORIGINS}
+                      className="font-mono text-[12px]"
+                    />
+                    <Button
+                      variant="secondary"
+                      onClick={() => void handleAddOrigin()}
+                      disabled={
+                        originSaving ||
+                        !originInput.trim() ||
+                        origins.length >= MAX_ORIGINS
+                      }
+                    >
+                      {originSaving ? 'Saving…' : 'Add'}
+                    </Button>
+                  </div>
+                  {originError && (
+                    <p className="text-[12px] text-[var(--clay-deep)]">
+                      {originError}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
-            {originError && (
-              <p className="text-xs text-[#ef4444]">{originError}</p>
-            )}
-          </div>
-        )}
-      </div>
+          </Step>
 
-      {/* Embed snippet */}
-      <div className="rounded-xl border border-[#dbe3f4] bg-white p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#374151]">
-            Embed snippet
-          </h2>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="flex items-center gap-1.5 rounded-lg border border-[#dbe3f4] bg-[#f8faff] px-3 py-1.5 text-xs font-medium text-[#5864f2] transition-colors hover:bg-[#eef1ff]"
+          <Step
+            number={2}
+            title="Paste this into your site"
+            aside={
+              <Button variant="secondary" size="sm" onClick={handleCopy}>
+                {copied ? 'Copied' : 'Copy snippet'}
+              </Button>
+            }
           >
-            {copied ? (
-              <>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                Copied
-              </>
-            ) : (
-              <>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                Copy
-              </>
-            )}
-          </button>
-        </div>
+            <p className="mt-1.5 text-[13px] leading-[1.6] text-[var(--fg-muted)]">
+              Just before the closing{' '}
+              <span className="font-mono text-[12px]">&lt;/body&gt;</span> tag.
+              It loads in the background and will not slow your pages down.
+            </p>
+            <pre className="mt-3.5 overflow-x-auto rounded-2xl bg-[var(--fg)] px-4.5 py-4 font-mono text-[12px] leading-[1.75] text-[#E8E3DA] select-all">
+              {snippet}
+            </pre>
+          </Step>
 
-        <pre className="overflow-x-auto rounded-lg bg-[#f1f5ff] p-4 text-xs leading-relaxed text-[#1e293b] select-all">
-          {snippet}
-        </pre>
-      </div>
-
-      {/* Attributes table */}
-      <div className="rounded-xl border border-[#dbe3f4] bg-white p-6 shadow-sm space-y-3">
-        <h2 className="text-sm font-semibold text-[#374151]">Attributes</h2>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-[#edf0f6] text-left text-xs font-semibold uppercase tracking-wide text-[#94a3b8]">
-              <th className="pb-2 pr-4">Attribute</th>
-              <th className="pb-2 pr-4">Required</th>
-              <th className="pb-2">Description</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f1f5f9]">
-            {[
-              {
-                attr: 'src',
-                required: 'Yes',
-                desc: 'URL to the widget.js file hosted on your Flowabot deployment.',
-              },
-              {
-                attr: 'data-backend',
-                required: 'Yes',
-                desc: 'Base URL of the Flowabot backend API.',
-              },
-              {
-                attr: 'data-enterprise-id',
-                required: 'Yes',
-                desc: 'Your organisation ID. Conversations are automatically scoped to this organisation.',
-              },
-            ].map((row) => (
-              <tr key={row.attr}>
-                <td className="py-2.5 pr-4 font-mono text-xs text-[#5864f2]">
-                  {row.attr}
-                </td>
-                <td className="py-2.5 pr-4 text-xs text-[#64748b]">
-                  {row.required}
-                </td>
-                <td className="py-2.5 text-xs text-[#374151]">{row.desc}</td>
-              </tr>
+          <Card>
+            <CardHeader
+              title="What each line means"
+              subtitle="For whoever installs it — all three are required."
+            />
+            {ATTRIBUTES.map((attr) => (
+              <div
+                key={attr.name}
+                className="grid grid-cols-[150px_minmax(0,1fr)] gap-4 border-b border-[var(--border-soft)] px-5 py-3 last:border-b-0"
+              >
+                <span className="font-mono text-[12px] text-[var(--indigo-deep)]">
+                  {attr.name}
+                </span>
+                <span className="text-[12.5px] leading-[1.6] text-[var(--fg-muted)]">
+                  {attr.desc}
+                </span>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </Card>
 
-      <div className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff] p-4 text-sm text-[#1d4ed8]">
-        Place the snippet just before the closing{' '}
-        <code className="rounded bg-[#dbeafe] px-1 py-0.5 font-mono text-xs">
-          &lt;/body&gt;
-        </code>{' '}
-        tag. The widget loads asynchronously and does not block page rendering.
+          {origins.length > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl bg-[var(--sage)] px-4.5 py-3.5">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--sage-dot)]" />
+              <p className="text-[13px] text-[#41573D]">
+                Your chat is allowed to run on{' '}
+                <span className="font-mono text-[12px]">
+                  {origins[0].replace(/^https?:\/\//, '')}
+                </span>
+                {origins.length > 1 &&
+                  ` and ${origins.length - 1} more ${origins.length === 2 ? 'address' : 'addresses'}`}
+                .
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

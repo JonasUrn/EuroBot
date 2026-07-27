@@ -1,58 +1,49 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context';
 import { usersApi } from '@/api';
-import { Spinner, IconButton } from '@/components/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Input,
+  Spinner,
+  labelClass,
+} from '@/components/ui';
 import { cn } from '@/lib/cn';
 import type { OrgUser, UserRole, UserStatus } from '@/types';
 
-const ROLE_BADGE: Record<UserRole, string> = {
-  owner: 'bg-[#fef3c7] text-[#92400e]',
-  admin: 'bg-[#e0ecff] text-[#2563eb]',
-  employee: 'bg-emerald-500/20 text-emerald-700',
-  user: 'bg-[#f3f4f6] text-[#6b7280]',
-  anonymous: 'bg-[#f3f4f6] text-[#6b7280]',
+type StatusFilter = 'all' | UserStatus;
+
+const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
+  { key: 'all', label: 'Everyone' },
+  { key: 'active', label: 'Active' },
+  { key: 'pending', label: 'Pending' },
+];
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: 'Owner',
+  admin: 'Manages everything',
+  employee: 'Answers customers',
 };
 
-const STATUS_BADGE: Record<UserStatus, string> = {
-  active: 'bg-emerald-500/20 text-emerald-700',
-  pending: 'bg-amber-100 text-amber-700',
-};
+const STAFF_ROLES: UserRole[] = ['owner', 'admin', 'employee'];
 
-const DEFAULT_BADGE_CLASS = 'bg-[#f3f4f6] text-[#6b7280]';
-
-const formatDate = (dateString: string) =>
-  new Date(dateString).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-
-const TrashIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-    <path d="M10 11v6" />
-    <path d="M14 11v6" />
-    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-  </svg>
-);
-
-const inputClass =
-  'w-full rounded-lg border border-[#dce3f3] bg-white px-3 py-2 text-sm text-[#1f2937] placeholder:text-[#9ca3af] focus:border-[#5864f2] focus:outline-none focus:ring-1 focus:ring-[#5864f2] transition-colors';
-
-const labelClass = 'block text-sm font-medium text-[#374151] mb-1';
+const ROLE_CHOICES = [
+  {
+    value: 'employee' as const,
+    title: 'Answer customers',
+    body: 'Read the inbox and reply. Cannot change settings.',
+  },
+  {
+    value: 'admin' as const,
+    title: 'Manage everything',
+    body: 'Also upload documents, invite people and edit settings.',
+  },
+];
 
 export function UsersView() {
   const { user } = useAuth();
@@ -63,12 +54,13 @@ export function UsersView() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'employee' | 'admin'>('employee');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [formSuccess, setFormSuccess] = useState(false);
+  const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
 
   const fetchUsers = useCallback(async () => {
     if (!enterpriseId) return;
@@ -79,7 +71,7 @@ export function UsersView() {
       setUsers(data);
     } catch (err) {
       setFetchError(
-        err instanceof Error ? err.message : 'Failed to load users'
+        err instanceof Error ? err.message : 'The team list could not be loaded.'
       );
     } finally {
       setIsLoading(false);
@@ -95,20 +87,20 @@ export function UsersView() {
     if (!email.trim()) return;
     setIsSubmitting(true);
     setFormError(null);
-    setFormSuccess(false);
+    setInvitedEmail(null);
     try {
       await usersApi.create({
         email: email.trim(),
         role,
         enterprise_id: enterpriseId,
       });
+      setInvitedEmail(email.trim());
       setEmail('');
       setRole('employee');
-      setFormSuccess(true);
-      setTimeout(() => setFormSuccess(false), 3000);
       await fetchUsers();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to create user';
+      const msg =
+        err instanceof Error ? err.message : 'That invitation was not sent.';
       try {
         const parsed = JSON.parse(msg);
         setFormError(parsed.detail ?? msg);
@@ -122,227 +114,253 @@ export function UsersView() {
 
   const handleDelete = async (userId: string, userEmail: string) => {
     if (userId === user?.id) return;
-    if (!window.confirm(`Delete user ${userEmail}? This cannot be undone.`))
-      return;
+    if (!window.confirm(`Remove ${userEmail} from the team?`)) return;
     setDeletingId(userId);
     try {
       await usersApi.delete(userId);
       setUsers((prev) => prev.filter((u) => u.id !== userId));
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete user');
+      setFetchError(
+        err instanceof Error ? err.message : 'That person could not be removed.'
+      );
     } finally {
       setDeletingId(null);
     }
   };
 
-  const STAFF_ROLES: UserRole[] = ['owner', 'admin', 'employee'];
-  const visibleUsers = users
-    .filter((u) => STAFF_ROLES.includes(u.role))
-    .filter(
-      (u) =>
-        searchQuery.trim() === '' ||
-        u.email.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+  const staff = useMemo(
+    () => users.filter((u) => STAFF_ROLES.includes(u.role)),
+    [users]
+  );
+
+  const statusCounts = useMemo(
+    () => ({
+      all: staff.length,
+      active: staff.filter((u) => u.status === 'active').length,
+      pending: staff.filter((u) => u.status === 'pending').length,
+    }),
+    [staff]
+  );
+
+  const visibleUsers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return staff
+      .filter((u) => statusFilter === 'all' || u.status === statusFilter)
+      .filter((u) => query === '' || u.email.toLowerCase().includes(query));
+  }, [staff, statusFilter, searchQuery]);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="mb-4 rounded-lg border border-[#dbe3f4] bg-[#f8faff] px-4 py-3 text-xs leading-5 text-[#64748b]">
-        We appreciate any feedback or error reports. Please email{' '}
-        <a
-          href="mailto:support@flowabot.com"
-          className="font-semibold text-[#5864f2]"
-        >
-          support@flowabot.com
-        </a>
-        . Thanks for helping us build this demo.
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
+        <h1 className="text-[21px] font-semibold tracking-[-0.015em]">Team</h1>
+        <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+          Who can read conversations and reply to customers.
+        </p>
       </div>
-      {/* Content grid */}
-      <div className="flex-1 overflow-hidden">
-        <div className="grid h-full grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Add User Form */}
-          <div className="flex flex-col rounded-xl border border-[#dbe3f4] bg-white shadow-sm overflow-hidden">
-            <div className="border-b border-[#e5e7eb] bg-[#f8faff] px-5 py-4">
-              <h3 className="text-lg font-semibold text-[#1f2937]">
-                Add Team Member
-              </h3>
-              <p className="mt-0.5 text-sm text-[#6b7280]">
-                Invite an employee or admin to your organization
-              </p>
-            </div>
-            <div className="flex-1 p-5">
-              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                <div>
-                  <label htmlFor="user-email" className={labelClass}>
-                    Email address
-                  </label>
-                  <input
-                    id="user-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="colleague@company.com"
-                    required
-                    className={inputClass}
-                  />
-                </div>
 
-                <div>
-                  <label htmlFor="user-role" className={labelClass}>
-                    Role
-                  </label>
-                  <select
-                    id="user-role"
-                    value={role}
-                    onChange={(e) =>
-                      setRole(e.target.value as 'employee' | 'admin')
-                    }
-                    className={inputClass}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </div>
-
-                {formError && (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
-                    {formError}
-                  </div>
-                )}
-
-                {formSuccess && (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                    Invite sent successfully. User is pending until accepted.
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !email.trim()}
-                  className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-[#5864f2] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#4a55e0] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Spinner size="sm" />
-                      Sending...
-                    </>
-                  ) : (
-                    'Send Invite'
-                  )}
-                </button>
-              </form>
-            </div>
-          </div>
-
-          {/* Users List */}
-          <div className="flex flex-col rounded-xl border border-[#dbe3f4] bg-white shadow-sm overflow-hidden min-h-0">
-            <div className="border-b border-[#e5e7eb] bg-[#f8faff] px-5 py-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-[#1f2937]">
-                  Team Members
-                </h3>
-                <span className="text-sm text-[#6b7280]">
-                  {isLoading ? '' : `${visibleUsers.length}`}
-                </span>
-              </div>
-              <div className="relative">
-                <input
-                  type="text"
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-10 md:px-7">
+        <div className="grid max-w-[1080px] gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,380px)]">
+          <Card>
+            <CardHeader
+              title={`${statusCounts.all} ${statusCounts.all === 1 ? 'person' : 'people'}`}
+              actions={
+                <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by email..."
-                  className="w-full rounded-lg border border-[#dce3f3] bg-white py-2 pl-9 pr-3 text-sm text-[#1f2937] placeholder:text-[#9ca3af] focus:border-[#5864f2] focus:outline-none focus:ring-1 focus:ring-[#5864f2] transition-colors"
+                  placeholder="Search by email"
+                  className="w-[210px]"
                 />
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]"
+              }
+            />
+
+            <div className="flex gap-1.5 border-b border-[var(--border-soft)] px-5 py-3">
+              {STATUS_FILTERS.map((filter) => (
+                <button
+                  key={filter.key}
+                  type="button"
+                  onClick={() => setStatusFilter(filter.key)}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors',
+                    statusFilter === filter.key
+                      ? 'bg-[var(--fg)] text-[var(--fg-inverse)]'
+                      : 'bg-[var(--grey)] text-[var(--grey-deep)] hover:bg-[#E9E5DD]'
+                  )}
                 >
-                  <circle cx="11" cy="11" r="7" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
+                  {filter.label}
+                  <span className="font-mono text-[10.5px] font-medium opacity-70">
+                    {statusCounts[filter.key]}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {isLoading ? (
+              <div className="flex h-32 items-center justify-center">
+                <Spinner className="text-[var(--fg-faint)]" />
               </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              {isLoading ? (
-                <div className="flex items-center justify-center h-32">
-                  <Spinner />
-                </div>
-              ) : fetchError ? (
-                <div className="p-4 text-sm text-red-500">{fetchError}</div>
-              ) : visibleUsers.length === 0 ? (
-                <div className="p-6 text-center text-sm text-[#6b7280]">
-                  {searchQuery.trim()
-                    ? 'No members match your search'
-                    : 'No team members yet'}
-                </div>
-              ) : (
-                <ul className="divide-y divide-[#eef2f7]">
-                  {visibleUsers.map((u) => {
-                    const isCurrentUser = u.id === user?.id;
-
-                    return (
-                      <li
-                        key={u.id}
-                        className="flex items-center gap-3 p-4 hover:bg-[#f7f9ff] transition-colors"
-                      >
-                        {/* Avatar */}
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edf2ff] text-sm font-semibold text-[#5864f2]">
-                          {u.email[0].toUpperCase()}
-                        </div>
-
-                        {/* Email + date */}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[#111827]">
-                            {u.email}
-                          </p>
-                          <p className="text-xs text-[#9ca3af]">
-                            Added {formatDate(u.created_at)}
-                          </p>
-                        </div>
-
-                        {/* Status + role badges */}
-                        <span
-                          className={cn(
-                            'shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize',
-                            STATUS_BADGE[u.status] ?? DEFAULT_BADGE_CLASS
-                          )}
+            ) : fetchError ? (
+              <p className="p-5 text-[13px] text-[var(--clay-deep)]">
+                {fetchError}
+              </p>
+            ) : visibleUsers.length === 0 ? (
+              <p className="p-6 text-center text-[13px] text-[var(--fg-subtle)]">
+                {searchQuery.trim()
+                  ? 'Nobody matches your search.'
+                  : 'Nobody here yet.'}
+              </p>
+            ) : (
+              visibleUsers.map((member) => {
+                const isCurrentUser = member.id === user?.id;
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-3.5 border-b border-[var(--border-soft)] px-5 py-3.5 transition-colors last:border-b-0 hover:bg-[var(--bg-sunken)]"
+                  >
+                    <Avatar
+                      tone="muted"
+                      initials={member.email.charAt(0)}
+                      size="md"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-semibold">
+                        {member.email.split('@')[0]}
+                        {isCurrentUser && (
+                          <span className="ml-1.5 text-[var(--fg-faint)]">
+                            (you)
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--fg-faint)]">
+                        {member.email}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={member.status === 'active' ? 'sage' : 'amber'}
+                    >
+                      {member.status === 'active' ? 'Active' : 'Pending'}
+                    </Badge>
+                    <Badge
+                      variant={member.role === 'owner' ? 'indigo' : 'neutral'}
+                    >
+                      {ROLE_LABEL[member.role] ?? member.role}
+                    </Badge>
+                    {!isCurrentUser && member.role !== 'owner' ? (
+                      deletingId === member.id ? (
+                        <Spinner size="sm" className="text-[var(--fg-faint)]" />
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label="Remove from team"
+                          title="Remove from team"
+                          onClick={() =>
+                            void handleDelete(member.id, member.email)
+                          }
+                          className="grid h-[30px] w-[30px] shrink-0 cursor-pointer place-items-center rounded-[9px] text-[var(--fg-faint)] transition-colors hover:bg-[var(--clay)] hover:text-[var(--clay-deep)]"
                         >
-                          {u.status}
-                        </span>
-                        <span
-                          className={cn(
-                            'shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize',
-                            ROLE_BADGE[u.role] ?? DEFAULT_BADGE_CLASS
-                          )}
-                        >
-                          {u.role}
-                        </span>
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            className="h-[15px] w-[15px]"
+                          >
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                          </svg>
+                        </button>
+                      )
+                    ) : (
+                      <span className="w-[30px] shrink-0" />
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </Card>
 
-                        {/* Delete */}
-                        {!isCurrentUser &&
-                          u.role !== 'owner' &&
-                          (deletingId === u.id ? (
-                            <Spinner size="sm" className="text-[#9ca3af]" />
-                          ) : (
-                            <IconButton
-                              icon={<TrashIcon />}
-                              label="Delete user"
-                              size="sm"
-                              onClick={() => handleDelete(u.id, u.email)}
-                              className="text-[#9ca3af] hover:text-red-500 hover:bg-red-50"
-                            />
-                          ))}
-                      </li>
-                    );
-                  })}
-                </ul>
+          <Card className="self-start">
+            <CardHeader
+              title="Invite someone"
+              subtitle="They get an email with a link to join."
+            />
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+              <div>
+                <label htmlFor="invite-email" className={labelClass}>
+                  Email address
+                </label>
+                <Input
+                  id="invite-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  required
+                />
+              </div>
+
+              <div>
+                <span className={labelClass}>What can they do?</span>
+                <div className="flex flex-col gap-2">
+                  {ROLE_CHOICES.map((choice) => (
+                    <label
+                      key={choice.value}
+                      className={cn(
+                        'flex cursor-pointer items-start gap-2.5 rounded-xl border px-3.5 py-3 transition-colors',
+                        role === choice.value
+                          ? 'border-[var(--indigo)] bg-[var(--indigo-tint)]'
+                          : 'border-[var(--border-strong)] hover:bg-[var(--bg-sunken)]'
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="invite-role"
+                        checked={role === choice.value}
+                        onChange={() => setRole(choice.value)}
+                        className="mt-0.5 accent-[var(--indigo)]"
+                      />
+                      <span>
+                        <span className="block text-[13px] font-semibold">
+                          {choice.title}
+                        </span>
+                        <span className="mt-0.5 block text-[12px] leading-[1.5] text-[var(--fg-muted)]">
+                          {choice.body}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                isLoading={isSubmitting}
+                disabled={isSubmitting || !email.trim()}
+                size="lg"
+              >
+                {isSubmitting ? 'Sending…' : 'Send invitation'}
+              </Button>
+
+              {formError && (
+                <p className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
+                  {formError}
+                </p>
               )}
-            </div>
-          </div>
+
+              {invitedEmail && (
+                <div className="flex gap-2.5 rounded-xl bg-[var(--sage)] px-3.5 py-3">
+                  <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[var(--sage-dot)] text-[10px] font-bold text-white">
+                    ✓
+                  </span>
+                  <p className="text-[12.5px] leading-[1.5] text-[#41573D]">
+                    Invitation sent to {invitedEmail}. It stays pending until
+                    they accept.
+                  </p>
+                </div>
+              )}
+            </form>
+          </Card>
         </div>
       </div>
     </div>

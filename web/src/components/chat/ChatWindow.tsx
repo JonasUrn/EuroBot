@@ -7,51 +7,46 @@ import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { EmptyChat } from './EmptyChat';
 import { HandoffModal } from './HandoffModal';
+import { Avatar, StatusIndicator } from '@/components/ui';
 import type { ChatMessage, ConversationStatus } from '@/types';
 
 function getInputPlaceholder(
   isStreaming: boolean,
   status: string | undefined
 ): string {
-  if (isStreaming) return 'Waiting for response...';
-  if (status === 'open') return 'Waiting for support agent...';
-  if (status === 'employee') return 'Type a message...';
-  if (status === 'closed') return 'This conversation is closed';
-  return 'Type a message...';
+  if (isStreaming) return 'Waiting for a reply…';
+  if (status === 'open') return 'Waiting for someone to pick this up…';
+  if (status === 'closed') return 'This conversation is resolved';
+  return 'Type your message…';
 }
 
-function StatusBanner({ status }: { status?: string }) {
-  if (!status || status === 'bot') return null;
-
-  const config = {
-    open: {
-      text: 'Waiting for a specialist...',
-      bg: 'bg-amber-50 border-amber-200 text-amber-700',
-    },
-    employee: {
-      text: 'Chatting with support agent',
-      bg: 'bg-emerald-50 border-emerald-200 text-emerald-700',
-    },
-    closed: {
-      text: 'This conversation has been closed',
-      bg: 'bg-gray-50 border-gray-200 text-gray-500',
-    },
-  }[status];
-
-  if (!config) return null;
-
-  return (
-    <div className={`px-4 py-2 text-sm text-center border-b ${config.bg}`}>
-      {config.text}
-    </div>
-  );
+/** One line under the conversation title — who is answering right now. */
+function presenceLine(status: string | undefined, orgName: string) {
+  switch (status) {
+    case 'open':
+      return {
+        state: 'away' as const,
+        text: 'Waiting for someone at ' + orgName,
+      };
+    case 'employee':
+      return {
+        state: 'online' as const,
+        text: `Someone from ${orgName} is in this chat`,
+      };
+    case 'closed':
+      return { state: 'offline' as const, text: 'This conversation is resolved' };
+    default:
+      return { state: 'online' as const, text: 'The assistant is answering' };
+  }
 }
 
 interface ChatWindowProps {
   onNewChat: () => void;
+  /** Tighter chrome and no header — for the embedded widget. */
+  compact?: boolean;
 }
 
-export function ChatWindow({ onNewChat }: ChatWindowProps) {
+export function ChatWindow({ onNewChat, compact = false }: ChatWindowProps) {
   const {
     activeConversationId,
     activeConversation,
@@ -62,6 +57,7 @@ export function ChatWindow({ onNewChat }: ChatWindowProps) {
     showHandoffModal,
     acceptHandoff,
     rejectHandoff,
+    orgCache,
   } = useChatContext();
   const [wsMessages, setWsMessages] = useState<ChatMessage[]>([]);
   const [wsStatusByConversation, setWsStatusByConversation] = useState<
@@ -148,28 +144,51 @@ export function ChatWindow({ onNewChat }: ChatWindowProps) {
       new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   );
 
+  const status = wsStatus ?? activeConversation?.status;
   const inputDisabled =
-    isStreaming ||
-    (wsStatus ?? activeConversation?.status) === 'open' ||
-    (wsStatus ?? activeConversation?.status) === 'closed';
+    isStreaming || status === 'open' || status === 'closed';
+  const inputStatusMessage = getInputPlaceholder(isStreaming, status);
 
-  const inputStatusMessage = getInputPlaceholder(
-    isStreaming,
-    wsStatus ?? activeConversation?.status
-  );
+  const orgName = activeConversation
+    ? (orgCache.get(activeConversation.enterprise_id)?.title ?? 'the company')
+    : 'the company';
+  const presence = presenceLine(status, orgName);
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       {!activeConversationId ? (
         <EmptyChat onNewChat={onNewChat} />
       ) : (
         <>
-          <StatusBanner status={wsStatus ?? activeConversation?.status} />
+          {!compact && (
+            <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border-soft)] px-5 py-3.5">
+              <Avatar
+                tone="dark"
+                shape="tile"
+                initials={orgName.charAt(0)}
+                className="h-8 w-8 rounded-[10px] text-[13px]"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-semibold">
+                  {activeConversation?.title ?? 'New conversation'}
+                </p>
+                <StatusIndicator
+                  status={presence.state}
+                  showLabel
+                  label={presence.text}
+                  className="mt-0.5"
+                />
+              </div>
+            </div>
+          )}
+
           <MessageList
             messages={allMessages}
             isLoading={messagesLoading}
             isStreaming={isStreaming}
+            compact={compact}
           />
+
           {showHandoffModal ? (
             <HandoffModal
               open={showHandoffModal}
@@ -177,8 +196,8 @@ export function ChatWindow({ onNewChat }: ChatWindowProps) {
               onNo={rejectHandoff}
             />
           ) : inputDisabled ? (
-            <div className="border-t border-[#e5e9f2] bg-white/70 p-4">
-              <p className="mx-auto w-full max-w-4xl text-sm text-[#64748b]">
+            <div className="shrink-0 border-t border-[var(--border-soft)] px-5 py-4">
+              <p className="mx-auto w-full max-w-[720px] text-[12.5px] text-[var(--fg-subtle)]">
                 {inputStatusMessage}
               </p>
             </div>
@@ -186,6 +205,7 @@ export function ChatWindow({ onNewChat }: ChatWindowProps) {
             <MessageInput
               onSend={sendMessage}
               placeholder={inputStatusMessage}
+              compact={compact}
             />
           )}
         </>

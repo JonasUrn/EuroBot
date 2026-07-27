@@ -2,11 +2,29 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { conversationsApi } from '@/api';
-import type { Conversation, ConversationStatus } from '@/types';
+import type {
+  Conversation,
+  ConversationScope,
+  ConversationStatus,
+} from '@/types';
+
+/** Mirrors the server-side scope query so live upserts don't leak rows in. */
+function matchesScope(
+  conversation: Conversation,
+  scope: ConversationScope | undefined,
+  currentUserId: string | undefined
+): boolean {
+  if (!scope || scope === 'all') return true;
+  const assignee = conversation.assigned_employee_id ?? null;
+  if (scope === 'mine') return assignee === currentUserId;
+  return assignee === null || assignee === currentUserId;
+}
 
 export function useOrgConversations(
   limit: number = 10,
-  status?: ConversationStatus
+  status?: ConversationStatus,
+  scope?: ConversationScope,
+  currentUserId?: string
 ) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [total, setTotal] = useState(0);
@@ -24,7 +42,7 @@ export function useOrgConversations(
     setIsLoading(true);
     setConversations([]);
     try {
-      const response = await conversationsApi.listOrg(1, limit, status);
+      const response = await conversationsApi.listOrg(1, limit, status, scope);
       setConversations(response.conversations);
       setTotal(response.total);
       setHasMore(response.has_more);
@@ -37,7 +55,7 @@ export function useOrgConversations(
     } finally {
       setIsLoading(false);
     }
-  }, [limit, status]);
+  }, [limit, status, scope]);
 
   useEffect(() => {
     void initialFetch();
@@ -46,7 +64,8 @@ export function useOrgConversations(
   const upsertConversation = useCallback(
     (conversation: Conversation) => {
       const matchesFilter =
-        status === undefined || conversation.status === status;
+        (status === undefined || conversation.status === status) &&
+        matchesScope(conversation, scope, currentUserId);
 
       setConversations((prev) => {
         const index = prev.findIndex((item) => item.id === conversation.id);
@@ -72,7 +91,7 @@ export function useOrgConversations(
         return prev;
       });
     },
-    [status]
+    [status, scope, currentUserId]
   );
 
   const loadMore = useCallback(async () => {
@@ -81,7 +100,12 @@ export function useOrgConversations(
     try {
       const currentCount = displayedCountRef.current;
       const nextPage = Math.floor(currentCount / limit) + 1;
-      const response = await conversationsApi.listOrg(nextPage, limit, status);
+      const response = await conversationsApi.listOrg(
+        nextPage,
+        limit,
+        status,
+        scope
+      );
       let addedCount = 0;
       setConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
@@ -99,7 +123,7 @@ export function useOrgConversations(
     } finally {
       setIsLoadingMore(false);
     }
-  }, [limit, status, hasMore, isLoadingMore]);
+  }, [limit, status, scope, hasMore, isLoadingMore]);
 
   return {
     conversations,

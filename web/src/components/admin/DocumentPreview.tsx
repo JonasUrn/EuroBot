@@ -3,39 +3,32 @@
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { documentsApi } from '@/api';
-import { Button, Spinner, IconButton } from '@/components/ui';
+import { Button, Spinner } from '@/components/ui';
+import { formatFileSize, formatUploadedAt } from './DocumentList';
 import type { Document, DocumentWithContent } from '@/types';
+
+const viewerLoading = () => (
+  <div className="grid h-full place-items-center">
+    <Spinner size="lg" className="text-[var(--fg-faint)]" />
+  </div>
+);
 
 const PDFViewer = dynamic(
   () => import('./PDFViewer').then((mod) => mod.PDFViewer),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex items-center justify-center h-full">
-        <Spinner size="lg" />
-      </div>
-    ),
-  }
+  { ssr: false, loading: viewerLoading }
 );
 
 const DOCXViewer = dynamic(
   () => import('./DOCXViewer').then((mod) => mod.DOCXViewer),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex items-center justify-center h-full">
-        <Spinner size="lg" />
-      </div>
-    ),
-  }
+  { ssr: false, loading: viewerLoading }
 );
 
 interface DocumentPreviewProps {
   document: Document | null;
-  onClose: () => void;
+  onRemove?: (doc: Document) => void;
 }
 
-export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
+export function DocumentPreview({ document, onRemove }: DocumentPreviewProps) {
   const [fullDocument, setFullDocument] = useState<DocumentWithContent | null>(
     null
   );
@@ -57,7 +50,7 @@ export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
         setFullDocument(doc);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Failed to load document'
+          err instanceof Error ? err.message : 'That document could not be read.'
         );
       } finally {
         setIsLoading(false);
@@ -69,8 +62,10 @@ export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
 
   if (!document) {
     return (
-      <div className="h-full rounded-xl border border-[#dbe3f4] bg-white shadow-sm flex items-center justify-center">
-        <p className="text-[#6b7280]">Select a document to preview</p>
+      <div className="grid h-full place-items-center rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] shadow-[var(--shadow-card)]">
+        <p className="text-[13px] text-[var(--fg-subtle)]">
+          Pick a document to read it.
+        </p>
       </div>
     );
   }
@@ -85,37 +80,29 @@ export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
   };
 
   const renderContent = () => {
-    if (isLoading) {
-      return (
-        <div className="flex items-center justify-center h-full">
-          <Spinner size="lg" />
-        </div>
-      );
-    }
+    if (isLoading) return viewerLoading();
 
     if (error) {
       return (
-        <div className="flex items-center justify-center h-full">
-          <p className="text-red-500">{error}</p>
+        <div className="grid h-full place-items-center">
+          <p className="text-[13px] text-[var(--clay-deep)]">{error}</p>
         </div>
       );
     }
 
     if (!fullDocument) return null;
 
-    // Text files
     if (
       fullDocument.content_type === 'text/plain' &&
       fullDocument.text_content
     ) {
       return (
-        <pre className="whitespace-pre-wrap font-mono text-sm text-[#1f2937] p-4 overflow-auto h-full">
+        <pre className="h-full overflow-auto p-5 font-mono text-[12.5px] leading-[1.7] whitespace-pre-wrap text-[var(--fg-strong)]">
           {fullDocument.text_content}
         </pre>
       );
     }
 
-    // PDF files
     if (
       fullDocument.content_type === 'application/pdf' &&
       fullDocument.file_data
@@ -123,7 +110,6 @@ export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
       return <PDFViewer fileData={fullDocument.file_data} />;
     }
 
-    // DOCX files
     if (
       fullDocument.content_type ===
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document' &&
@@ -132,73 +118,53 @@ export function DocumentPreview({ document, onClose }: DocumentPreviewProps) {
       return <DOCXViewer fileData={fullDocument.file_data} />;
     }
 
-    // Fallback
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4">
-        <p className="text-foreground-muted">
-          Preview not available for this file type
+      <div className="flex h-full flex-col items-center justify-center gap-4">
+        <p className="text-[13px] text-[var(--fg-subtle)]">
+          There is no preview for this kind of file.
         </p>
         {fullDocument.file_data && (
-          <Button onClick={handleDownload}>Download File</Button>
+          <Button variant="secondary" onClick={handleDownload}>
+            Download it
+          </Button>
         )}
       </div>
     );
   };
 
   return (
-    <div className="h-full rounded-xl border border-[#dbe3f4] bg-white shadow-sm flex flex-col overflow-hidden">
-      <div className="p-4 border-b border-[#e5e7eb] bg-[#f8faff] flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-lg font-semibold text-[#1f2937] truncate">
+    <div className="flex h-full flex-col overflow-hidden rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] shadow-[var(--shadow-card)]">
+      <div className="flex shrink-0 items-center justify-between gap-3.5 border-b border-[var(--border-soft)] px-4.5 py-3.5">
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-semibold">
             {document.filename}
-          </h3>
-          <p className="text-sm text-[#6b7280]">{document.content_type}</p>
+          </p>
+          <p className="mt-0.5 font-mono text-[10.5px] text-[var(--fg-faint)]">
+            {formatFileSize(document.file_size)} · uploaded{' '}
+            {formatUploadedAt(document.uploaded_at)} ·{' '}
+            {document.enterprise_level ? 'everyone' : 'just you'}
+          </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 gap-2">
           {fullDocument?.file_data && (
-            <IconButton
-              icon={
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                  />
-                </svg>
-              }
-              label="Download file"
-              onClick={handleDownload}
-            />
+            <Button variant="secondary" size="sm" onClick={handleDownload}>
+              Download
+            </Button>
           )}
-          <IconButton
-            icon={
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            }
-            label="Close preview"
-            onClick={onClose}
-          />
+          {onRemove && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="text-[var(--clay-deep)] hover:border-[rgba(176,92,69,.35)] hover:bg-[var(--clay)]"
+              onClick={() => onRemove(document)}
+            >
+              Remove
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden">{renderContent()}</div>
+      <div className="min-h-0 flex-1 overflow-hidden">{renderContent()}</div>
     </div>
   );
 }

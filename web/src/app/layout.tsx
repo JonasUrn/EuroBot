@@ -1,16 +1,23 @@
 import type { Metadata } from 'next';
-import { Manrope } from 'next/font/google';
+import { Plus_Jakarta_Sans, IBM_Plex_Mono } from 'next/font/google';
 import { ChatProvider, AuthProvider } from '@/context';
 import './globals.css';
 
-const manrope = Manrope({
-  variable: '--font-manrope',
+const jakarta = Plus_Jakarta_Sans({
+  variable: '--font-jakarta',
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+});
+
+const plexMono = IBM_Plex_Mono({
+  variable: '--font-plex-mono',
+  subsets: ['latin'],
+  weight: ['400', '500'],
 });
 
 export const metadata: Metadata = {
-  title: 'Flowabot',
-  description: 'Flowabot demo for AI-powered customer support',
+  title: 'EuroBot',
+  description: 'EuroBot — AI-powered customer support for small teams',
   manifest: '/site.webmanifest',
   icons: {
     icon: [
@@ -28,7 +35,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${manrope.variable} antialiased`}>
+      <body className={`${jakarta.variable} ${plexMono.variable} antialiased`}>
         <AuthProvider>
           <ChatProvider>{children}</ChatProvider>
         </AuthProvider>

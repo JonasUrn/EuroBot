@@ -4,8 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context';
-import { Input } from '@/components/ui';
-import { Button } from '@/components/ui';
+import { Button, Input, labelClass } from '@/components/ui';
 import type { LoginRequest } from '@/types';
 import { AuthShell } from './AuthShell';
 
@@ -59,81 +58,91 @@ export function LoginForm() {
   };
 
   return (
-    <AuthShell title="Sign in" subtitle="Access your Flowabot workspace">
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to answer your customers."
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}
           </div>
         )}
 
         <div>
-          <label htmlFor="email" className="block text-sm font-medium mb-2">
-            Email
+          <label htmlFor="email" className={labelClass}>
+            Work email
           </label>
           <Input
             id="email"
             name="email"
             type="email"
-            placeholder="you@example.com"
+            placeholder="you@company.com"
             value={formData.email}
             onChange={handleChange}
             disabled={isLoading}
-            className="w-full"
           />
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-sm font-medium mb-2">
-            Password
-          </label>
+          <div className="mb-1.5 flex items-baseline justify-between">
+            <label htmlFor="password" className="text-[12.5px] font-semibold">
+              Password
+            </label>
+            <Link href="/forgot-password" className="text-[12px] font-semibold">
+              Forgot it?
+            </Link>
+          </div>
           <Input
             id="password"
             name="password"
             type="password"
-            placeholder="••••••••"
+            placeholder="••••••••••"
             value={formData.password}
             onChange={handleChange}
             disabled={isLoading}
-            className="w-full"
           />
-          <div className="mt-2 text-right">
-            <Link
-              href="/forgot-password"
-              className="text-sm text-[#5864f2] hover:underline font-medium"
-            >
-              Forgot password?
-            </Link>
-          </div>
         </div>
 
-        <Button type="submit" disabled={isLoading} className="w-full">
-          {isLoading ? 'Signing in...' : 'Sign In'}
+        <Button
+          type="submit"
+          size="lg"
+          isLoading={isLoading}
+          disabled={isLoading}
+          className="mt-1 w-full"
+        >
+          Sign in
         </Button>
       </form>
 
-      <div className="mt-6 space-y-2 text-center text-sm text-[#64748b]">
-        {!orgId && (
-          <p>
-            Registering a company?{' '}
-            <Link
-              href="/register"
-              className="text-[#5864f2] hover:underline font-medium"
-            >
-              Company registration
-            </Link>
-          </p>
-        )}
-        <p>
-          Are you a customer?{' '}
-          <Link
-            href={`/register/customer${orgId ? `?org_id=${orgId}` : ''}`}
-            className="text-[#5864f2] hover:underline font-medium"
-          >
-            Customer registration
+      <div className="my-6 flex items-center gap-3">
+        <span className="h-px flex-1 bg-[var(--border)]" />
+        <span className="font-mono text-[10px] tracking-[0.1em] text-[var(--fg-faint)] uppercase">
+          or
+        </span>
+        <span className="h-px flex-1 bg-[var(--border)]" />
+      </div>
+
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-raised)] px-4.5 py-4">
+        <p className="text-[13.5px] font-semibold">Just here to ask something?</p>
+        <p className="mt-1.5 mb-3 text-[12.5px] leading-[1.55] text-[var(--fg-muted)]">
+          Customers get their own account — no company details needed.
+        </p>
+        <Link href={`/register/customer${orgId ? `?org_id=${orgId}` : ''}`}>
+          <Button variant="secondary" size="sm">
+            Create a customer account
+          </Button>
+        </Link>
+      </div>
+
+      {!orgId && (
+        <p className="mt-5.5 text-[12.5px] text-[var(--fg-subtle)]">
+          Running a company?{' '}
+          <Link href="/register" className="font-semibold">
+            Create a workspace
           </Link>
         </p>
-      </div>
+      )}
     </AuthShell>
   );
 }

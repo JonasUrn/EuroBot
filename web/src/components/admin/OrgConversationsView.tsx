@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useOrgConversations } from '@/hooks';
 import { useOrgConversationEvents } from '@/hooks';
 import { useMessages } from '@/hooks';
@@ -8,23 +8,35 @@ import { useConversationStates } from '@/hooks';
 import { useConversationWebSocket } from '@/hooks/useConversationWebSocket';
 import { useToast } from '@/hooks/useToast';
 import { MessageBubble } from '@/components/chat';
-import { Button, Spinner, IconButton, Toast } from '@/components/ui';
+import {
+  Button,
+  Spinner,
+  IconButton,
+  Toast,
+  StatusPill,
+  CONVERSATION_STATUS,
+  Input,
+} from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/context';
 import { conversationsApi } from '@/api/conversations';
 import { messagesApi } from '@/api/messages';
-import type { Conversation, ConversationStatus, ChatMessage } from '@/types';
+import type {
+  Conversation,
+  ConversationScope,
+  ConversationStatus,
+  ChatMessage,
+} from '@/types';
 
 type StatusFilter = 'all' | ConversationStatus;
 
-const STATUS_LABELS: Record<ConversationStatus, string> = {
-  bot: 'Bot',
-  open: 'Open',
-  employee: 'Taken',
-  closed: 'Resolved',
+const SCOPE_LABELS: Record<ConversationScope, string> = {
+  mine: 'Assigned to me',
+  mine_or_unassigned: 'Mine + unassigned',
+  all: 'Everything in the org',
 };
 
-const LIMIT_OPTIONS = [10, 25, 50] as const;
+const ADMIN_ROLES = ['admin', 'owner'];
 
 function formatWaitTime(
   lastUserMessageAt: string | null | undefined
@@ -45,10 +57,59 @@ function formatWaitTime(
   return `Waiting ${hours}h ${remainingMins}m`;
 }
 
+function formatWhen(dateString: string) {
+  const date = new Date(dateString);
+  const today = new Date();
+  const isToday = date.toDateString() === today.toDateString();
+  if (isToday) {
+    return `Today ${date.toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+  }
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function FilterChip({
+  label,
+  active,
+  dot,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  dot?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold whitespace-nowrap transition-colors',
+        active
+          ? 'bg-[var(--fg)] text-[var(--fg-inverse)]'
+          : 'bg-[var(--grey)] text-[var(--grey-deep)] hover:bg-[#E9E5DD]'
+      )}
+    >
+      {dot && (
+        <span
+          className="h-[7px] w-[7px] shrink-0 rounded-full"
+          style={{ background: active ? 'currentColor' : dot }}
+        />
+      )}
+      {label}
+    </button>
+  );
+}
+
 export function OrgConversationsView() {
   const { user } = useAuth();
-  const [limit, setLimit] = useState<number>(10);
+  const isAdmin = ADMIN_ROLES.includes(user?.role ?? '');
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [scope, setScope] = useState<ConversationScope>('mine_or_unassigned');
+  const [search, setSearch] = useState('');
   const [selectedConversation, setSelectedConversation] =
     useState<Conversation | null>(null);
   const [employeeInput, setEmployeeInput] = useState('');
@@ -68,6 +129,10 @@ export function OrgConversationsView() {
     activeStatusFilter === 'all' ? undefined : activeStatusFilter;
   const filterOptions: StatusFilter[] = ['all', ...availableStates];
 
+  const scopeOptions: ConversationScope[] = isAdmin
+    ? ['mine', 'mine_or_unassigned', 'all']
+    : ['mine', 'mine_or_unassigned'];
+
   const {
     conversations,
     total,
@@ -77,7 +142,7 @@ export function OrgConversationsView() {
     hasMore,
     loadMore,
     upsertConversation,
-  } = useOrgConversations(limit, statusParam);
+  } = useOrgConversations(25, statusParam, scope, user?.id);
 
   useOrgConversationEvents({
     enterpriseId: user?.enterprise_id,
@@ -89,13 +154,17 @@ export function OrgConversationsView() {
     },
   });
 
-  const handleStatusFilter = (filter: StatusFilter) => {
-    setStatusFilter(filter);
-  };
+  const visibleConversations = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return conversations;
+    return conversations.filter(
+      (conversation) =>
+        (conversation.title ?? '').toLowerCase().includes(query) ||
+        (conversation.creator_email ?? '').toLowerCase().includes(query)
+    );
+  }, [conversations, search]);
 
-  const handleLimitChange = (newLimit: number) => {
-    setLimit(newLimit);
-  };
+  const waitingCount = conversations.filter((c) => c.status === 'open').length;
 
   const { messages, isLoading: messagesLoading } = useMessages(
     selectedConversation?.id ?? null
@@ -155,13 +224,6 @@ export function OrgConversationsView() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [liveMessages]);
 
-  const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-
   const handleAssign = useCallback(async () => {
     if (!selectedConversation) return;
     setIsActioning(true);
@@ -180,7 +242,7 @@ export function OrgConversationsView() {
     } finally {
       setIsActioning(false);
     }
-  }, [selectedConversation, showToast]);
+  }, [selectedConversation, showToast, upsertConversation]);
 
   const handleUnassign = useCallback(async () => {
     if (!selectedConversation) return;
@@ -190,11 +252,11 @@ export function OrgConversationsView() {
       upsertConversation(updated);
       setSelectedConversation(updated);
     } catch {
-      showToast('You can only unassign conversations assigned to you.');
+      showToast('You can only hand back conversations assigned to you.');
     } finally {
       setIsActioning(false);
     }
-  }, [selectedConversation, showToast]);
+  }, [selectedConversation, showToast, upsertConversation]);
 
   const handleClose = useCallback(async () => {
     if (!selectedConversation) return;
@@ -204,11 +266,11 @@ export function OrgConversationsView() {
       upsertConversation(updated);
       setSelectedConversation(updated);
     } catch {
-      showToast('You can only close conversations assigned to you.');
+      showToast('You can only resolve conversations assigned to you.');
     } finally {
       setIsActioning(false);
     }
-  }, [selectedConversation, showToast]);
+  }, [selectedConversation, showToast, upsertConversation]);
 
   const handleSendMessage = useCallback(async () => {
     if (!selectedConversation || !employeeInput.trim()) return;
@@ -237,8 +299,11 @@ export function OrgConversationsView() {
     }
   };
 
+  const isMine = selectedConversation?.assigned_employee_id === user?.id;
+  const canReply = isMine && selectedConversation?.status !== 'closed';
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex min-h-0 flex-1 flex-col">
       {toast && (
         <Toast
           message={toast.message}
@@ -246,276 +311,331 @@ export function OrgConversationsView() {
           onDismiss={dismissToast}
         />
       )}
-      <div className="mb-4 rounded-xl border border-[#dbe3f4] bg-white px-5 py-4 shadow-sm">
-        <h2 className="text-2xl font-semibold text-[#1f2937]">Tickets</h2>
-        <p className="mt-1 text-sm text-[#6b7280]">
-          {total} conversation{total !== 1 ? 's' : ''} total
-        </p>
+
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-5 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
+        <div>
+          <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
+            Inbox
+          </h1>
+          <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+            {total} conversation{total !== 1 ? 's' : ''} ·{' '}
+            {waitingCount} waiting for a human
+          </p>
+        </div>
+        <Input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search conversations"
+          className="w-[230px]"
+          leftIcon={
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className="h-[15px] w-[15px]"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          }
+        />
       </div>
 
-      <div className="flex-1 overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
-          {/* Left — conversation list */}
-          <div className="flex flex-col rounded-xl border border-[#dbe3f4] bg-white overflow-hidden min-h-0 shadow-sm">
-            <div className="p-4 border-b border-[#e5e7eb] space-y-3 bg-[#f8faff]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-[#1f2937]">
-                  Conversations
-                </h2>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-[#6b7280]">Show</span>
-                  <div className="flex gap-1">
-                    {LIMIT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => handleLimitChange(opt)}
-                        className={cn(
-                          'px-2 py-1 rounded-md text-xs font-medium transition-colors',
-                          limit === opt
-                            ? 'bg-[#5864f2] text-white'
-                            : 'bg-[#edf2ff] text-[#4b5563] hover:bg-[#e0e7ff]'
-                        )}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* List column */}
+        <div
+          className={cn(
+            'flex min-w-0 flex-col border-r border-[var(--border)] bg-[var(--bg-raised)] md:w-[392px] md:shrink-0',
+            selectedConversation ? 'hidden md:flex' : 'flex flex-1'
+          )}
+        >
+          <div className="shrink-0 space-y-2 border-b border-[var(--border-soft)] px-3.5 py-3">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {filterOptions.map((filter) => (
+                <FilterChip
+                  key={filter}
+                  label={
+                    filter === 'all'
+                      ? 'All'
+                      : CONVERSATION_STATUS[filter].label
+                  }
+                  dot={
+                    filter === 'all'
+                      ? '#B0A99F'
+                      : CONVERSATION_STATUS[filter].dot
+                  }
+                  active={activeStatusFilter === filter}
+                  onClick={() => setStatusFilter(filter)}
+                />
+              ))}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {scopeOptions.map((option) => (
+                <FilterChip
+                  key={option}
+                  label={SCOPE_LABELS[option]}
+                  active={scope === option}
+                  onClick={() => setScope(option)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {isLoading ? (
+              <div className="flex h-32 items-center justify-center">
+                <Spinner className="text-[var(--fg-faint)]" />
               </div>
-              <div className="flex flex-wrap gap-2">
-                {filterOptions.map((filter) => (
+            ) : error ? (
+              <p className="p-5 text-[13px] text-[var(--clay-deep)]">
+                Could not load conversations: {error.message}
+              </p>
+            ) : visibleConversations.length === 0 ? (
+              <p className="p-6 text-center text-[13px] text-[var(--fg-subtle)]">
+                {search.trim()
+                  ? 'No conversations match your search.'
+                  : 'Nothing here with these filters.'}
+              </p>
+            ) : (
+              visibleConversations.map((conv) => {
+                const isActive = selectedConversation?.id === conv.id;
+                const waitTime =
+                  conv.status === 'open'
+                    ? formatWaitTime(conv.last_user_message_at)
+                    : null;
+                return (
                   <button
-                    key={filter}
-                    onClick={() => handleStatusFilter(filter)}
+                    key={conv.id}
+                    type="button"
+                    onClick={() => {
+                      if (conv.id !== selectedConversation?.id) {
+                        setLiveMessages([]);
+                      }
+                      setSelectedConversation(conv);
+                    }}
+                    style={{
+                      borderLeftColor: isActive
+                        ? CONVERSATION_STATUS[conv.status].accent
+                        : 'transparent',
+                    }}
                     className={cn(
-                      'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                      activeStatusFilter === filter
-                        ? 'bg-[#5864f2] text-white shadow-sm'
-                        : 'bg-[#edf2ff] text-[#4b5563] hover:bg-[#e0e7ff]'
+                      'flex w-full cursor-pointer flex-col gap-1.5 border-b border-l-[3px] border-b-[var(--border-soft)] px-4 py-3.5 text-left transition-colors',
+                      isActive
+                        ? 'bg-[#FBF9F6]'
+                        : 'hover:bg-[var(--bg-sunken)]'
                     )}
                   >
-                    {filter === 'all' ? 'All' : STATUS_LABELS[filter]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              {isLoading ? (
-                <div className="flex items-center justify-center h-32">
-                  <Spinner />
-                </div>
-              ) : error ? (
-                <div className="p-4 text-sm text-red-500">
-                  Failed to load conversations: {error.message}
-                </div>
-              ) : conversations.length === 0 ? (
-                <div className="p-6 text-center text-[#6b7280] text-sm">
-                  No conversations found
-                </div>
-              ) : (
-                <ul className="divide-y divide-[#eef2f7]">
-                  {conversations.map((conv) => {
-                    const waitTime =
-                      conv.status === 'open'
-                        ? formatWaitTime(conv.last_user_message_at)
-                        : null;
-                    return (
-                      <li
-                        key={conv.id}
-                        onClick={() => {
-                          if (conv.id !== selectedConversation?.id) {
-                            setLiveMessages([]);
-                          }
-                          setSelectedConversation(conv);
-                        }}
+                    <div className="flex items-center gap-2">
+                      <p className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
+                        {conv.title ?? 'Untitled conversation'}
+                      </p>
+                      <StatusPill status={conv.status} size="sm" />
+                    </div>
+                    <p className="truncate font-mono text-[11px] text-[var(--fg-faint)]">
+                      {conv.creator_email ?? 'anonymous visitor'}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] text-[var(--fg-faint)]">
+                        {formatWhen(conv.updated_at)}
+                      </span>
+                      <span
                         className={cn(
-                          'p-4 cursor-pointer transition-colors hover:bg-[#f7f9ff]',
-                          selectedConversation?.id === conv.id && 'bg-[#f1f5ff]'
+                          'truncate text-[11.5px] font-semibold',
+                          waitTime
+                            ? 'text-[var(--amber-deep)]'
+                            : 'text-[var(--fg-subtle)]'
                         )}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[#111827] font-medium truncate min-w-0">
-                            {conv.title ?? 'Untitled conversation'}
-                          </p>
-                          <span
-                            className={cn(
-                              'shrink-0 text-xs px-2 py-0.5 rounded',
-                              conv.status === 'open' &&
-                                'bg-amber-500/20 text-amber-400',
-                              conv.status === 'employee' &&
-                                'bg-emerald-500/20 text-emerald-400',
-                              conv.status === 'closed' &&
-                                'bg-foreground-muted/20 text-foreground-muted',
-                              conv.status === 'bot' &&
-                                'bg-[#e0ecff] text-[#2563eb]'
-                            )}
-                          >
-                            {STATUS_LABELS[conv.status]}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#6b7280] mt-0.5 truncate">
-                          {conv.creator_email ?? 'Anonymous'}
-                        </p>
-                        {conv.assigned_employee_email && (
-                          <p className="text-xs text-emerald-600 mt-0.5 truncate">
-                            Assigned to: {conv.assigned_employee_email}
-                          </p>
-                        )}
-                        <div className="flex items-center justify-between mt-0.5">
-                          <p className="text-xs text-[#9ca3af]">
-                            {formatDate(conv.created_at)}
-                          </p>
-                          {waitTime && (
-                            <span className="text-xs font-medium text-amber-500">
-                              {waitTime}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                        {waitTime ??
+                          (conv.assigned_employee_email
+                            ? conv.assigned_employee_id === user?.id
+                              ? 'You'
+                              : conv.assigned_employee_email
+                            : '')}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
 
-            {hasMore && (
-              <div className="p-4 border-t border-[#e5e7eb] bg-[#fafbff]">
+            {hasMore && !search.trim() && (
+              <div className="p-3.5">
                 <Button
                   variant="secondary"
                   onClick={() => void loadMore()}
-                  disabled={isLoadingMore}
+                  isLoading={isLoadingMore}
                   className="w-full"
                 >
-                  {isLoadingMore ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <Spinner size="sm" />
-                      Loading…
-                    </span>
-                  ) : (
-                    'Load more'
-                  )}
+                  Load more
                 </Button>
               </div>
             )}
           </div>
+        </div>
 
-          {/* Right — messages + actions */}
-          <div className="flex flex-col rounded-xl border border-[#dbe3f4] bg-white overflow-hidden min-h-0 shadow-sm">
-            {!selectedConversation ? (
-              <div className="flex-1 flex items-center justify-center text-[#6b7280] text-sm">
-                Select a conversation to view messages
-              </div>
-            ) : (
-              <>
-                {/* Action bar */}
-                <div className="p-3 border-b border-[#e5e7eb] bg-[#f8faff] flex items-center gap-2 flex-wrap">
+        {/* Thread pane */}
+        <div
+          className={cn(
+            'min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]',
+            selectedConversation ? 'flex' : 'hidden md:flex'
+          )}
+        >
+          {!selectedConversation ? (
+            <div className="grid flex-1 place-items-center px-6 text-center">
+              <p className="text-[13px] text-[var(--fg-subtle)]">
+                Pick a conversation to read it.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex shrink-0 flex-wrap items-center gap-x-3.5 gap-y-2.5 border-b border-[var(--border)] bg-[var(--bg-raised)] px-5 py-4">
+                <IconButton
+                  label="Back to the list"
+                  variant="outline"
+                  className="md:hidden"
+                  onClick={() => setSelectedConversation(null)}
+                  icon={
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      className="h-[15px] w-[15px]"
+                    >
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                  }
+                />
+                <div className="min-w-[200px] flex-1">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="min-w-0 truncate text-[15.5px] font-semibold">
+                      {selectedConversation.title ?? 'Untitled conversation'}
+                    </h2>
+                    <StatusPill status={selectedConversation.status} />
+                  </div>
+                  <p className="mt-1 truncate font-mono text-[11px] text-[var(--fg-faint)]">
+                    {selectedConversation.creator_email ?? 'anonymous visitor'}
+                    {selectedConversation.assigned_employee_email &&
+                      ` · ${
+                        isMine
+                          ? 'you'
+                          : selectedConversation.assigned_employee_email
+                      }`}
+                  </p>
+                </div>
+                <div className="ml-auto flex shrink-0 gap-2">
                   {selectedConversation.status === 'open' &&
                     !selectedConversation.assigned_employee_id && (
                       <Button
-                        onClick={() => {
-                          void handleAssign();
-                        }}
+                        size="sm"
+                        onClick={() => void handleAssign()}
                         disabled={isActioning}
                       >
-                        Assign to me
+                        Take this one
                       </Button>
                     )}
-                  {selectedConversation.assigned_employee_id === user?.id &&
-                    selectedConversation.status !== 'closed' && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          onClick={() => void handleUnassign()}
-                          disabled={isActioning}
-                        >
-                          Unassign
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() => void handleClose()}
-                          disabled={isActioning}
-                        >
-                          Close
-                        </Button>
-                      </>
-                    )}
-                  {selectedConversation.assigned_employee_email && (
-                    <span className="text-xs text-[#6b7280] ml-auto">
-                      Assigned to:{' '}
-                      {selectedConversation.assigned_employee_email}
-                    </span>
+                  {canReply && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void handleUnassign()}
+                        disabled={isActioning}
+                      >
+                        Hand back to bot
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => void handleClose()}
+                        disabled={isActioning}
+                      >
+                        Mark resolved
+                      </Button>
+                    </>
                   )}
                 </div>
-                {/* Messages */}
-                {messagesLoading ? (
-                  <div className="flex-1 flex items-center justify-center">
-                    <Spinner size="lg" />
-                  </div>
-                ) : (
-                  <div className="flex-1 overflow-y-auto py-4">
+              </div>
+
+              {messagesLoading ? (
+                <div className="grid flex-1 place-items-center">
+                  <Spinner size="lg" className="text-[var(--fg-faint)]" />
+                </div>
+              ) : (
+                <div className="min-h-0 flex-1 overflow-y-auto py-5.5">
+                  <div className="mx-auto max-w-[760px] px-6">
                     {liveMessages.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-sm text-[#6b7280]">
-                        No messages in this conversation
-                      </div>
+                      <p className="py-10 text-center text-[13px] text-[var(--fg-subtle)]">
+                        No messages in this conversation yet.
+                      </p>
                     ) : (
                       liveMessages.map((message) => (
                         <MessageBubble
                           key={message.id}
                           message={message}
                           isStreaming={false}
-                          variant="admin-light"
+                          surface="agent"
                         />
                       ))
                     )}
                     <div ref={messagesEndRef} />
                   </div>
-                )}
+                </div>
+              )}
 
-                {/* Message input — only for the assigned employee */}
-                {selectedConversation.assigned_employee_id === user?.id &&
-                  selectedConversation.status !== 'closed' && (
-                    <div className="p-3 border-t border-[#e5e7eb]">
-                      <div className="relative">
+              <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-raised)] px-5 pt-3.5 pb-4.5">
+                <div className="mx-auto max-w-[760px]">
+                  {canReply ? (
+                    <>
+                      <div className="flex items-end gap-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-raised)] py-2 pr-2 pl-3.5 transition-[border-color,box-shadow] focus-within:border-[var(--indigo)] focus-within:ring-[3px] focus-within:ring-[var(--indigo-tint)]">
                         <textarea
                           value={employeeInput}
                           onChange={(e) => setEmployeeInput(e.target.value)}
                           onKeyDown={handleKeyDown}
-                          placeholder="Type a message..."
+                          placeholder="Write a reply to the customer…"
                           rows={1}
-                          className="w-full resize-none overflow-hidden rounded-xl border border-[#dbe3f4] px-4 py-3 pr-12 text-sm outline-none focus:border-[#5864f2] text-[#111827] bg-white"
+                          className="max-h-[120px] min-h-[38px] flex-1 resize-none border-0 bg-transparent py-2 text-[13.5px] leading-[1.55] outline-none placeholder:text-[var(--fg-faint)]"
                         />
-                        <div className="absolute inset-y-0 right-2 flex items-center">
-                          <IconButton
-                            type="button"
-                            onClick={handleSendMessage}
-                            disabled={isSending || !employeeInput.trim()}
-                            icon={
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              >
-                                <path d="M22 2L11 13" />
-                                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-                              </svg>
-                            }
-                            label="Send message"
-                            variant="primary"
-                          />
-                        </div>
+                        <IconButton
+                          label="Send message"
+                          variant="accent"
+                          size="lg"
+                          onClick={() => void handleSendMessage()}
+                          disabled={isSending || !employeeInput.trim()}
+                          icon={
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.9"
+                              className="h-[17px] w-[17px]"
+                            >
+                              <path d="M22 2 11 13" />
+                              <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                            </svg>
+                          }
+                        />
                       </div>
-                    </div>
+                      <p className="mt-2 px-0.5 text-[11.5px] text-[var(--fg-faint)]">
+                        The customer sees your name and replies here in real
+                        time.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[12.5px] text-[var(--fg-subtle)]">
+                      {selectedConversation.status === 'closed'
+                        ? 'This conversation is resolved.'
+                        : selectedConversation.assigned_employee_email
+                          ? `${selectedConversation.assigned_employee_email} is handling this one.`
+                          : 'Take this conversation to reply to the customer.'}
+                    </p>
                   )}
-              </>
-            )}
-          </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
