@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import inspect
 import io
 from datetime import UTC, datetime
 from typing import Annotated
@@ -481,29 +480,7 @@ class DocumentService:
     async def _delete_from_vector_store(self, document_id: str) -> None:
         """Delete all chunks for a document from the vector database."""
         try:
-            collection = getattr(self.vector_store, "_collection", None)
-            if collection is not None and hasattr(collection, "delete_many"):
-                delete_filter = {
-                    "$or": [
-                        {"document_id": document_id},
-                        {"metadata.document_id": document_id},
-                    ]
-                }
-                delete_many = collection.delete_many
-                if inspect.iscoroutinefunction(delete_many):
-                    await delete_many(delete_filter)
-                else:
-                    await asyncio.to_thread(delete_many, delete_filter)
-                return
-
-            delete_document = getattr(self.vector_store, "delete_document", None)
-            if callable(delete_document):
-                result = delete_document(document_id)
-                if inspect.isawaitable(result):
-                    await result
-                return
-
-            raise RuntimeError("Vector store deletion capability is not configured")
+            await self.vector_store.delete_document(document_id)
         except Exception as e:
             raise HTTPException(
                 status_code=500,

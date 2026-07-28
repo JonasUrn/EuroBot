@@ -68,10 +68,8 @@ async def test_client(test_db):
     def mock_vector_store():
         mock_store = MagicMock()
         mock_store.aadd_documents = AsyncMock(return_value=None)
-        mock_store._collection = MagicMock()
-        mock_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_store.delete_document = AsyncMock(return_value=None)
+        mock_store.as_retriever = MagicMock()
         return mock_store
 
     app.dependency_overrides[get_vector_store] = mock_vector_store

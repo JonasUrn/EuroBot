@@ -439,6 +439,7 @@ class TestChatMessageService:
 
         captured_history = None
         captured_response_language = None
+        captured_enterprise_id = None
 
         async def _mock_astream(
             query,
@@ -448,7 +449,9 @@ class TestChatMessageService:
             response_language=None,
         ):
             nonlocal captured_history, captured_response_language
-            _ = query, enterprise_id, conversation_mode
+            nonlocal captured_enterprise_id
+            _ = query, conversation_mode
+            captured_enterprise_id = enterprise_id
             captured_history = chat_history
             captured_response_language = response_language
             yield "Use the return label from your account."
@@ -470,7 +473,7 @@ class TestChatMessageService:
             patch(
                 "app.api.conversation.chat_message_service.get_rag_chain",
                 return_value=mock_rag_chain,
-            ),
+            ) as mock_get_rag_chain,
             patch(
                 "app.api.conversation.chat_message_service.get_token_counter",
                 return_value=mock_token_counter,
@@ -496,6 +499,12 @@ class TestChatMessageService:
         assert_that(captured_history, equal_to(recent_history))
         assert_that(captured_response_language, equal_to("lithuanian"))
         assert_that(events, has_length(2))
+        # The conversation's tenant must reach both the chain construction and
+        # the retrieval call - it is what scopes the vector search.
+        assert_that(
+            mock_get_rag_chain.call_args.kwargs["enterprise_id"], equal_to("ent_1")
+        )
+        assert_that(captured_enterprise_id, equal_to("ent_1"))
 
     @pytest.mark.asyncio
     async def test_given_open_support_conversation_when_streaming_then_skips_ai_reply(

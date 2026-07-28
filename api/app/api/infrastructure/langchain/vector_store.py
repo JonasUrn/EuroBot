@@ -13,12 +13,50 @@ from app.config import config
 logger = logging.getLogger(__name__)
 
 
+def require_enterprise_id(value: object) -> str:
+    """Validate a tenant identifier before it reaches vector retrieval.
+
+    Rejects None, empty/whitespace strings and non-string values so that a
+    missing or malformed tenant can never fall through to an unscoped search.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(
+            f"A non-empty enterprise_id is required for vector retrieval; got {value!r}"
+        )
+    return value.strip()
+
+
+def build_tenant_filter(enterprise_id: str, *, include_internal: bool) -> dict:
+    """Build the Chroma `where` filter applied before similarity scoring."""
+    tenant = {
+        "$or": [
+            {"enterprise_id": {"$eq": enterprise_id}},
+            {"org_id": {"$eq": enterprise_id}},
+        ]
+    }
+    if include_internal:
+        return tenant
+    return {"$and": [tenant, {"internal_use_only": {"$eq": False}}]}
+
+
 class VectorStoreAdapter:
     def __init__(self, store: Chroma):
         self._store = store
 
-    def as_retriever(self) -> BaseRetriever:
-        return self._store.as_retriever()
+    def as_retriever(
+        self,
+        enterprise_id: object,
+        *,
+        include_internal: bool = False,
+        k: int | None = None,
+    ) -> BaseRetriever:
+        tenant = require_enterprise_id(enterprise_id)
+        search_kwargs: dict = {
+            "filter": build_tenant_filter(tenant, include_internal=include_internal)
+        }
+        if k is not None:
+            search_kwargs["k"] = k
+        return self._store.as_retriever(search_kwargs=search_kwargs)
 
     async def aadd_documents(
         self, documents, ids: list[str] | None = None
@@ -29,16 +67,10 @@ class VectorStoreAdapter:
         return await asyncio.to_thread(self._store.add_documents, documents, ids=ids)
 
     async def delete_document(self, document_id: str) -> None:
-        delete_method = self._store.delete
-        where_filters = [
-            {"document_id": document_id},
-            {"metadata.document_id": document_id},
-        ]
-        for where in where_filters:
-            try:
-                await asyncio.to_thread(delete_method, where=where)
-            except Exception:
-                logger.exception("Failed deleting vectors with filter: %s", where)
+        """Delete every vector for a document. Failures propagate to the caller."""
+        await asyncio.to_thread(
+            self._store.delete, where={"document_id": {"$eq": document_id}}
+        )
 
 
 def _get_chroma_store(embeddings_service: EmbeddingsService) -> Chroma:
@@ -90,12 +122,6 @@ def get_vector_store(
 ) -> VectorStoreAdapter:
     store = _get_chroma_store(embeddings_service)
     return VectorStoreAdapter(store)
-
-
-def get_retriever(
-    vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
-) -> BaseRetriever | None:
-    return vector_store.as_retriever()
 
 
 async def index_documents(enterprise_id: str, documents: list[str]) -> int:

@@ -326,6 +326,7 @@ class ChatMessageService:
 
         try:
             rag_chain = get_rag_chain(
+                enterprise_id=enterprise_id,
                 llm_provider="openai" if byok_key else config["model_provider"],
                 llm_model=config["model_name"],
                 llm_api_key=byok_key or config["model_api_key"],

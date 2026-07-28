@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -192,6 +191,7 @@ class ConversationKnowledgeService:
                 "enterprise_id": enterprise_id,
                 "org_id": enterprise_id,
                 "type": "conversation_knowledge",
+                "internal_use_only": False,
                 "conversation_id": conversation_id,
                 "filename": f"knowledge-{conversation_id}.md",
                 "display_name": f"Knowledge base entry ({conversation_id})",
@@ -221,29 +221,7 @@ class ConversationKnowledgeService:
 
     async def _delete_from_vector_store(self, knowledge_id: str) -> None:
         try:
-            collection = getattr(self.vector_store, "_collection", None)
-            if collection is not None and hasattr(collection, "delete_many"):
-                delete_filter = {
-                    "$or": [
-                        {"document_id": knowledge_id},
-                        {"metadata.document_id": knowledge_id},
-                    ]
-                }
-                delete_many = collection.delete_many
-                if inspect.iscoroutinefunction(delete_many):
-                    await delete_many(delete_filter)
-                else:
-                    await asyncio.to_thread(delete_many, delete_filter)
-                return
-
-            delete_document = getattr(self.vector_store, "delete_document", None)
-            if callable(delete_document):
-                result = delete_document(knowledge_id)
-                if inspect.isawaitable(result):
-                    await result
-                return
-
-            raise RuntimeError("Vector store deletion capability is not configured")
+            await self.vector_store.delete_document(knowledge_id)
         except Exception as e:
             raise HTTPException(
                 status_code=500,
