@@ -50,7 +50,13 @@ function Stat({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div>
       <Eyebrow>{label}</Eyebrow>
@@ -74,14 +80,7 @@ export function EnterpriseDetailPanel({
               {enterprise.owner_email ?? enterprise.email}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Badge variant={enterprise.plan_type === 'trial' ? 'amber' : 'indigo'}>
-              {enterprise.plan_type === 'trial' ? 'Trial' : 'Own key'}
-            </Badge>
-            <Badge variant={enterprise.has_openai_key ? 'sage' : 'neutral'}>
-              {enterprise.has_openai_key ? 'Key present' : 'No key'}
-            </Badge>
-          </div>
+          <Badge variant="amber">Trial</Badge>
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">

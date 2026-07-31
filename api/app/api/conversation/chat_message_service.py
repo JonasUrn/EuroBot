@@ -27,7 +27,6 @@ from app.api.conversation.enterprise_events_manager import (
     manager as enterprise_events_manager,
 )
 from app.api.conversation.websocket_manager import manager
-from app.api.enterprise_settings.models import PlanType
 from app.api.enterprise_settings.service import OrgSettingsService
 from app.api.infrastructure.cost_calculator import calculate_reply_cost
 from app.api.infrastructure.langchain.config import LangChainConfig
@@ -147,6 +146,8 @@ class ChatMessageService:
                     else None
                 ),
                 "total_tokens": message_response.total_tokens,
+                "model_provider": message_response.model_provider,
+                "model_name": message_response.model_name,
                 "created_at": message_response.created_at.isoformat(),
             },
             conversation_id,
@@ -304,33 +305,11 @@ class ChatMessageService:
 
         history = await self.message_repository.get_recent_for_context(conversation_id)
         history_dicts = [{"role": m["role"], "content": m["content"]} for m in history]
-        usage = await self.org_settings_service.get_usage_summary(enterprise_id)
-        byok_key = None
-        if usage.plan_type == PlanType.BYOK:
-            byok_key = await self.org_settings_service.get_decrypted_openai_key(
-                enterprise_id
-            )
-            if not byok_key:
-                handoff_message = self._handoff_message_for(response_language)
-                handoff_event = json.dumps(
-                    {
-                        "content": handoff_message,
-                        "done": True,
-                        "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                        "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
-                        "error": "This organization needs to add an OpenAI API key before AI replies can be used.",
-                    }
-                )
-                yield f"data: {handoff_event}\n\n"
-                return
-
         try:
             rag_chain = get_rag_chain(
                 enterprise_id=enterprise_id,
-                llm_provider="openai" if byok_key else config["model_provider"],
+                llm_provider=config["model_provider"],
                 llm_model=config["model_name"],
-                llm_api_key=byok_key or config["model_api_key"],
-                embedding_api_key=byok_key or config.get("openai_api_key"),
             )
         except Exception as e:
             logger.error("Error initializing assistant chain: %s", e)
@@ -421,7 +400,7 @@ class ChatMessageService:
             reply_cost = calculate_reply_cost(
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
-                provider="openai" if byok_key else config["model_provider"],
+                provider=config["model_provider"],
                 model=config["model_name"],
             )
             await self.org_settings_service.add_usage_cost(
@@ -553,6 +532,12 @@ class ChatMessageService:
             "content": content,
             "response_type": response_type.value if response_type else None,
             "total_tokens": total_tokens,
+            "model_provider": (
+                config["model_provider"] if role == MessageRole.ASSISTANT else None
+            ),
+            "model_name": (
+                config["model_name"] if role == MessageRole.ASSISTANT else None
+            ),
             "sources": [source.model_dump(mode="json") for source in sources or []],
             "created_at": now,
         }
@@ -968,6 +953,8 @@ class ChatMessageService:
             response_type=response_type,
             answer_type=answer_type,
             total_tokens=data.get("total_tokens"),
+            model_provider=data.get("model_provider"),
+            model_name=data.get("model_name"),
             sources=sources,
             created_at=data["created_at"],
         )

@@ -4,11 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context';
 import { Button, Input } from '@/components/ui';
-import { securityApi } from '@/api';
-import { encryptWithPublicKey } from '@/lib';
-import type { PlanType } from '@/types';
 import { AuthShell } from './AuthShell';
-import { PlanSelector } from './PlanSelector';
 
 function getErrorMessage(err: unknown, fallback: string) {
   if (!(err instanceof Error)) return fallback;
@@ -28,10 +24,8 @@ export function RegisterForm() {
     admin_email: '',
     admin_password: '',
     confirm_password: '',
-    openai_api_key: '',
     privacy_accepted: false,
   });
-  const [planType, setPlanType] = useState<PlanType>('trial');
   const [error, setError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -78,27 +72,11 @@ export function RegisterForm() {
       return;
     }
 
-    if (planType === 'byok' && !formData.openai_api_key.trim()) {
-      setError('OpenAI API key is required for the BYOK plan.');
-      return;
-    }
-
     try {
-      let encryptedKey: string | null = null;
-      if (planType === 'byok') {
-        const { public_key } = await securityApi.getPublicKey();
-        encryptedKey = await encryptWithPublicKey(
-          formData.openai_api_key.trim(),
-          public_key
-        );
-      }
-
       await register({
         company_name: formData.company_name.trim(),
         admin_email: formData.admin_email.trim(),
         admin_password: formData.admin_password,
-        plan_type: planType,
-        encrypted_openai_api_key: encryptedKey,
         privacy_accepted: formData.privacy_accepted,
         signup_code: formData.signup_code.trim(),
       });
@@ -111,38 +89,9 @@ export function RegisterForm() {
     <AuthShell
       wide
       title="Register your company"
-      subtitle="Choose a plan and create your EuroBot owner account"
+      subtitle="Create your EuroBot owner account"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <PlanSelector selectedPlan={planType} onChange={setPlanType} />
-
-        {planType === 'byok' && (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-sunken)] p-4">
-            <label
-              htmlFor="openai_api_key"
-              className="mb-1.5 block text-[12.5px] font-semibold"
-            >
-              OpenAI API key
-            </label>
-            <Input
-              id="openai_api_key"
-              name="openai_api_key"
-              type="password"
-              placeholder="sk-..."
-              value={formData.openai_api_key}
-              onChange={handleChange}
-              disabled={isLoading}
-              className="w-full"
-            />
-            <p className="mt-2 text-[11.5px] leading-[1.55] text-[var(--fg-subtle)]">
-              Demo notice: EuroBot does not assume responsibility for API costs
-              or usage. Your key is encrypted before submission, encrypted at
-              rest, and used only for your organization. Set a spending cap in
-              OpenAI before continuing.
-            </p>
-          </div>
-        )}
-
         {error && (
           <div className="rounded-xl bg-[var(--clay)] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[var(--clay-deep)]">
             {error}

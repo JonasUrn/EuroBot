@@ -1,6 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
 
-from app.api.enterprise_settings.models import PlanType
 from app.api.user.models import UserRole
 
 
@@ -8,8 +7,6 @@ class RegisterRequest(BaseModel):
     company_name: str
     admin_email: EmailStr
     admin_password: str = Field(min_length=8)
-    plan_type: PlanType = PlanType.TRIAL
-    encrypted_openai_api_key: str | None = None
     privacy_accepted: bool
     signup_code: str = Field(min_length=1)
 

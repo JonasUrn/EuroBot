@@ -18,10 +18,8 @@ from app.api.documents.models import (
     DocumentViewResponse,
 )
 from app.api.documents.repository import DocumentRepository
-from app.api.enterprise_settings.models import PlanType
 from app.api.enterprise_settings.service import OrgSettingsService
 from app.api.infrastructure.cost_calculator import calculate_embedding_cost
-from app.api.infrastructure.langchain.embeddings import EmbeddingsService
 from app.api.infrastructure.langchain.token_counter import get_token_counter
 from app.api.infrastructure.langchain.vector_store import (
     VectorStoreAdapter,
@@ -74,18 +72,6 @@ class DocumentService:
         await self.org_settings_service.ensure_storage_available(
             enterprise_id, len(file_bytes)
         )
-        usage = await self.org_settings_service.get_usage_summary(enterprise_id)
-        byok_key = None
-        if usage.plan_type == PlanType.BYOK:
-            byok_key = await self.org_settings_service.get_decrypted_openai_key(
-                enterprise_id
-            )
-            if not byok_key:
-                raise HTTPException(
-                    status_code=400,
-                    detail="OpenAI API key is required before uploading documents.",
-                )
-
         file_data = base64.b64encode(file_bytes).decode("utf-8")
 
         now = datetime.now(UTC)
@@ -128,7 +114,6 @@ class DocumentService:
                 project=project,
                 filename=filename,
                 content_type=content_type,
-                api_key=byok_key,
             )
             await self.org_settings_service.add_usage_cost(
                 enterprise_id, embedding_cost=embedding_cost
@@ -247,18 +232,6 @@ class DocumentService:
         await self.org_settings_service.ensure_storage_available(
             enterprise_id, storage_delta
         )
-        usage = await self.org_settings_service.get_usage_summary(enterprise_id)
-        byok_key = None
-        if usage.plan_type == PlanType.BYOK:
-            byok_key = await self.org_settings_service.get_decrypted_openai_key(
-                enterprise_id
-            )
-            if not byok_key:
-                raise HTTPException(
-                    status_code=400,
-                    detail="OpenAI API key is required before updating documents.",
-                )
-
         file_data = base64.b64encode(file_bytes).decode("utf-8")
         now = datetime.now(UTC)
 
@@ -302,7 +275,6 @@ class DocumentService:
             project=project,
             filename=filename,
             content_type=content_type,
-            api_key=byok_key,
         )
         await self.org_settings_service.add_usage_cost(
             enterprise_id, embedding_cost=embedding_cost
@@ -426,7 +398,6 @@ class DocumentService:
         project: str,
         filename: str,
         content_type: str,
-        api_key: str | None = None,
     ) -> None:
         """Index document chunks in the vector database with embeddings."""
         if not chunks:
@@ -452,8 +423,6 @@ class DocumentService:
         ids = [f"{document_id}:{index}" for index in range(len(chunks))]
 
         vector_store = self.vector_store
-        if api_key:
-            vector_store = get_vector_store(EmbeddingsService(api_key=api_key))
 
         max_attempts = 3
         for attempt in range(1, max_attempts + 1):

@@ -14,8 +14,7 @@ def _make_settings_doc(enterprise_id="ent_123", title="Test Org"):
 
 
 def _make_service(mock_repo: MagicMock) -> OrgSettingsService:
-    mock_encryption = MagicMock()
-    return OrgSettingsService(mock_repo, mock_encryption)
+    return OrgSettingsService(mock_repo)
 
 
 class TestOrgSettingsService:

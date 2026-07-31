@@ -1,8 +1,8 @@
 from typing import Annotated
 
 from fastapi import Depends
-from langchain_openai import OpenAIEmbeddings
 
+from app.api.infrastructure.langchain.providers import resolve_provider
 from app.config import config
 
 
@@ -15,20 +15,18 @@ class EmbeddingsService:
     ) -> None:
         provider = provider or config.get("embedding_provider", "openai")
         model = model or config.get("embedding_model", "text-embedding-3-small")
+        provider_definition, client_factory = resolve_provider(provider)
 
-        if provider == "voyage":
-            # Keep fallback support during migration and rollback windows.
-            from langchain_voyageai import VoyageAIEmbeddings
+        configured_api_key = api_key or config.get("embedding_api_key", "")
+        if not model:
+            raise ValueError("EMBEDDING_MODEL is not configured")
+        if not configured_api_key:
+            raise ValueError("EMBEDDING_API_KEY is not configured")
 
-            self._embeddings = VoyageAIEmbeddings(
-                voyage_api_key=api_key or config.get("voyage_api_key", ""),
-                model=config.get("voyage_model", "voyage-4"),
-            )
-            return
-
-        self._embeddings = OpenAIEmbeddings(
-            api_key=api_key or config.get("openai_api_key", ""),
+        self._embeddings = client_factory.create_embeddings(
+            provider_definition,
             model=model,
+            api_key=configured_api_key,
         )
 
     def get_embeddings(self):

@@ -1,5 +1,6 @@
 import os
 
+from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -42,10 +43,9 @@ VALUES = {
     "host": os.getenv("HOST", "0.0.0.0"),
     "port": int(os.getenv("PORT", "8000")),
     "environment": ENVIRONMENT,
-    "openai_api_key": os.getenv("OPENAI_API_KEY", ""),
     "model_provider": os.getenv("MODEL_PROVIDER", "openai"),
     "model_name": os.getenv("MODEL_NAME", "gpt-5.4-nano-2026-03-17"),
-    "model_api_key": os.getenv("MODEL_API_KEY", os.getenv("API_KEY", "")),
+    "model_api_key": os.getenv("MODEL_API_KEY", ""),
     "temperature": float(os.getenv("TEMPERATURE", "0.1")),
     "max_tokens": int(os.getenv("MAX_TOKENS", "1024")),
     "retriever_top_k": int(os.getenv("RETRIEVER_TOP_K", "4")),
@@ -54,6 +54,9 @@ VALUES = {
     "chunk_overlap": int(os.getenv("CHUNK_OVERLAP", "150")),
     "embedding_provider": os.getenv("EMBEDDING_PROVIDER", "openai"),
     "embedding_model": os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
+    "embedding_api_key": os.getenv(
+        "EMBEDDING_API_KEY", os.getenv("MODEL_API_KEY", "")
+    ),
     "mongodb_vector_uri": os.getenv("MONGODB_VECTOR_URI", ""),
     "chroma_host": os.getenv("CHROMA_HOST", "127.0.0.1"),
     "chroma_port": int(os.getenv("CHROMA_PORT", "8000")),
@@ -91,8 +94,6 @@ VALUES = {
         os.getenv("JWT_ANONYMOUS_EXPIRATION_MINUTES", "60")
     ),
     "fernet_key": os.getenv("FERNET_KEY", ""),
-    "rsa_public_key_pem": os.getenv("RSA_PUBLIC_KEY_PEM", ""),
-    "rsa_private_key_pem": os.getenv("RSA_PRIVATE_KEY_PEM", ""),
     "privacy_policy_version": os.getenv("PRIVACY_POLICY_VERSION", "2026-04-11"),
     "max_active_companies": int(os.getenv("MAX_ACTIVE_COMPANIES", "5")),
     "contact_email": os.getenv("CONTACT_EMAIL", "support@flowabot.com"),
@@ -149,7 +150,10 @@ class Config:
 
 config = Config()
 
-if config["environment"] != "test":
+
+def validate_startup_config() -> None:
+    if config["environment"] == "test":
+        return
     jwt_secret_key = config["jwt_secret_key"]
     if len(jwt_secret_key.encode("utf-8")) < 32:
         raise ValueError(
@@ -167,3 +171,16 @@ if config["environment"] != "test":
             "ADMIN_JWT_SECRET_KEY must be different from JWT_SECRET_KEY to "
             "cryptographically isolate platform admin tokens from customer tokens."
         )
+    fernet_key = config["fernet_key"]
+    if not fernet_key:
+        raise ValueError(
+            "FERNET_KEY must be configured outside the test environment. "
+            'Generate one with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+        )
+    try:
+        Fernet(fernet_key.encode())
+    except (ValueError, TypeError, InvalidToken) as error:
+        raise ValueError("FERNET_KEY must be a valid Fernet key.") from error
+
+
+validate_startup_config()

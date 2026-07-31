@@ -29,8 +29,6 @@ class RAGChain:
         enterprise_id: str,
         llm_provider: str | None = None,
         llm_model: str | None = None,
-        llm_api_key: str | None = None,
-        embedding_api_key: str | None = None,
     ):
         # Validate the tenant before spending anything on provider clients.
         self._enterprise_id = require_enterprise_id(enterprise_id)
@@ -38,11 +36,10 @@ class RAGChain:
             streaming=True,
             provider=llm_provider,
             model=llm_model,
-            api_key=llm_api_key,
         )
         # Create vector store directly (not using FastAPI DI). The retriever is
         # built per request because its tenant filter depends on the mode.
-        embeddings_service = EmbeddingsService(api_key=embedding_api_key)
+        embeddings_service = EmbeddingsService()
         self._vector_store = get_vector_store(embeddings_service)
         self.sources: list[SourceReference] = []
         self._setup_chain()
@@ -307,13 +304,9 @@ def get_rag_chain(
     enterprise_id: str,
     llm_provider: str | None = None,
     llm_model: str | None = None,
-    llm_api_key: str | None = None,
-    embedding_api_key: str | None = None,
 ) -> RAGChain:
     return RAGChain(
         enterprise_id=enterprise_id,
         llm_provider=llm_provider,
         llm_model=llm_model,
-        llm_api_key=llm_api_key,
-        embedding_api_key=embedding_api_key,
     )

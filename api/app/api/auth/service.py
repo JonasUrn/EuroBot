@@ -7,7 +7,6 @@ from fastapi import Depends, HTTPException
 from app.api.auth.models import TokenPayload, TokenResponse
 from app.api.enterprise.models import EnterpriseCreate
 from app.api.enterprise.service import EnterpriseService
-from app.api.enterprise_settings.models import PlanType
 from app.api.infrastructure.email_invites.service import EmailInviteService
 from app.api.signup_codes.service import SignupCodeService
 from app.api.user.models import UserCreate, UserResponse, UserRole, UserStatus
@@ -72,8 +71,6 @@ class AuthService:
         admin_email: str,
         admin_password: str,
         signup_code: str,
-        plan_type: PlanType = PlanType.TRIAL,
-        encrypted_openai_api_key: str | None = None,
         privacy_accepted: bool = False,
     ) -> TokenResponse:
         code_record = await self.signup_code_service.consume(
@@ -88,8 +85,6 @@ class AuthService:
             name=company_name,
             email=admin_email,
             password=admin_password,
-            plan_type=plan_type,
-            encrypted_openai_api_key=encrypted_openai_api_key,
             privacy_accepted=privacy_accepted,
         )
 

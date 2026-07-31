@@ -26,9 +26,30 @@ from app.api.enterprise_settings.models import (
     PlanType,
 )
 from app.api.user.models import UserRole
+from app.config import config
 
 
 class TestChatMessageService:
+    @pytest.mark.asyncio
+    async def test_given_assistant_message_when_saving_then_persists_model_provenance(
+        self,
+    ):
+        message_repo = MagicMock()
+        message_repo.create = AsyncMock(side_effect=lambda message: message)
+        service = ChatMessageService(
+            message_repo, MagicMock(), MagicMock(), MagicMock()
+        )
+
+        saved = await service._save_message(
+            conversation_id="conv_1",
+            enterprise_id="ent_1",
+            role=MessageRole.ASSISTANT,
+            content="Generated response",
+        )
+
+        assert_that(saved["model_provider"], equal_to(config["model_provider"]))
+        assert_that(saved["model_name"], equal_to(config["model_name"]))
+
     @pytest.mark.asyncio
     async def test_given_lithuanian_default_language_when_resolving_response_language_then_uses_default(
         self,

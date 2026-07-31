@@ -143,33 +143,21 @@ Gotchas:
 
 How many days a newly generated signup code stays redeemable before expiring. Only affects codes created after the value changes.
 
-#### `FERNET_KEY` (symmetric encryption for BYOK API keys)
+#### `FERNET_KEY` (symmetric encryption key)
 
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-#### `RSA_PUBLIC_KEY_PEM` / `RSA_PRIVATE_KEY_PEM` (client-to-backend key transport)
-
-Generate an RSA 2048-bit keypair, then base64-encode the PEM files:
-
-```bash
-openssl genpkey -algorithm RSA -out private.pem -pkeyopt rsa_keygen_bits:2048
-openssl rsa -in private.pem -pubout -out public.pem
-# Then base64 each:
-base64 -w0 public.pem   # or `base64 -i public.pem | tr -d '\n'` on macOS
-base64 -w0 private.pem
-```
-
-Paste the two base64 strings as `RSA_PUBLIC_KEY_PEM` and `RSA_PRIVATE_KEY_PEM`. The backend decodes them at startup.
-
-#### `MODEL_API_KEY` / `OPENAI_API_KEY` / `VOYAGE_API_KEY`
+#### `MODEL_API_KEY` / `EMBEDDING_API_KEY`
 
 Obtain from the relevant provider's dashboard:
 - OpenAI — https://platform.openai.com/api-keys
-- Voyage — https://dash.voyageai.com/
-- Gemini — https://aistudio.google.com/apikey
-- Groq — https://console.groq.com/keys
+- OpenRouter — https://openrouter.ai/keys
+- Mistral — https://console.mistral.ai/api-keys/
+
+`MODEL_PROVIDER` and `EMBEDDING_PROVIDER` accept only `openai`, `openrouter`,
+or `mistral`. `EMBEDDING_API_KEY` is optional and defaults to `MODEL_API_KEY`.
 
 #### `SMTP_USERNAME` / `SMTP_PASSWORD` (outbound email)
 
@@ -204,9 +192,12 @@ Set these in local `.env`:
 - `CHROMA_COLLECTION_NAME=document_chunks`
 - `EMBEDDING_PROVIDER=openai`
 - `EMBEDDING_MODEL=text-embedding-3-small`
-- `OPENAI_API_KEY=<your key>`
-- `API_KEY=<your LLM provider key>`
-- `MODEL=<your model>`
+- `MODEL_PROVIDER=openai`
+- `MODEL_NAME=<your model>`
+- `MODEL_API_KEY=<your provider key>`
+- `EMBEDDING_PROVIDER=openai`
+- `EMBEDDING_MODEL=<your embedding model>`
+- `EMBEDDING_API_KEY=<optional embedding provider key>`
 
 #### Run ChromaDB locally
 
@@ -255,9 +246,12 @@ Required production variables:
 - `CLOUDFLARE_ACCESS_CLIENT_ID=<service token client id>`
 - `CLOUDFLARE_ACCESS_CLIENT_SECRET=<service token client secret>`
 - `CHROMA_COLLECTION_NAME=document_chunks`
-- `OPENAI_API_KEY=<secret>`
-- `API_KEY=<secret>`
-- `MODEL=<production model>`
+- `MODEL_PROVIDER=<openai|openrouter|mistral>`
+- `MODEL_NAME=<production model>`
+- `MODEL_API_KEY=<secret>`
+- `EMBEDDING_PROVIDER=<openai|openrouter|mistral>`
+- `EMBEDDING_MODEL=<embedding model>`
+- `EMBEDDING_API_KEY=<optional secret>`
 - `JWT_SECRET_KEY=<long random secret>`
 
 Recommended additional controls:

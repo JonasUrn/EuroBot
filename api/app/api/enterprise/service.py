@@ -76,8 +76,6 @@ class EnterpriseService:
             await self.org_settings_service.create(
                 enterprise_id=enterprise_id,
                 title=enterprise_data.name,
-                plan_type=enterprise_data.plan_type,
-                encrypted_openai_api_key=enterprise_data.encrypted_openai_api_key,
                 privacy_accepted_at=now,
                 privacy_version=privacy_version,
             )

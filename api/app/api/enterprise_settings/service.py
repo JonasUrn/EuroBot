@@ -15,11 +15,9 @@ from app.api.enterprise_settings.models import (
 )
 from app.api.enterprise_settings.repository import OrgSettingsRepository
 from app.api.infrastructure.cost_calculator import (
-    BYOK_STORAGE_LIMIT_BYTES,
     TRIAL_EMBEDDING_LIMIT_USD,
     TRIAL_REPLY_LIMIT_USD,
 )
-from app.api.infrastructure.security import EncryptionService, get_encryption_service
 from app.api.user.models import UserRole
 from app.config import config
 
@@ -30,10 +28,8 @@ class OrgSettingsService:
     def __init__(
         self,
         repository: Annotated[OrgSettingsRepository, Depends()],
-        encryption: Annotated[EncryptionService, Depends(get_encryption_service)],
     ):
         self.repository = repository
-        self.encryption = encryption
 
     async def list_all(self) -> list[OrgSettingsPublicResponse]:
         results = await self.repository.get_all()
@@ -51,7 +47,6 @@ class OrgSettingsService:
         enterprise_id: str,
         title: str,
         plan_type: PlanType = PlanType.TRIAL,
-        encrypted_openai_api_key: str | None = None,
         privacy_accepted_at: str | None = None,
         privacy_version: str | None = None,
     ) -> OrgSettingsResponse:
@@ -60,14 +55,6 @@ class OrgSettingsService:
             raise HTTPException(
                 status_code=409, detail="Organization settings already exist"
             )
-        key_fields = {}
-        if plan_type == PlanType.BYOK:
-            if not encrypted_openai_api_key:
-                raise HTTPException(
-                    status_code=400, detail="OpenAI API key is required for BYOK plan"
-                )
-            key_fields = self._prepare_key_fields(encrypted_openai_api_key)
-
         doc = {
             "enterprise_id": enterprise_id,
             "title": title,
@@ -82,7 +69,6 @@ class OrgSettingsService:
             "storage_used_bytes": 0,
             "privacy_accepted_at": privacy_accepted_at,
             "privacy_version": privacy_version,
-            **key_fields,
         }
         result = await self.repository.create(doc)
         return self._to_response(result)
@@ -177,19 +163,6 @@ class OrgSettingsService:
             return bool(existing.get("allow_anonymous_reference_docs", False))
         return bool(existing.get("allow_logged_in_reference_docs", False))
 
-    async def set_openai_key(
-        self, enterprise_id: str, encrypted_openai_api_key: str
-    ) -> OrgSettingsResponse:
-        existing = await self.repository.get_by_enterprise_id(enterprise_id)
-        if not existing:
-            raise HTTPException(
-                status_code=404, detail="Organization settings not found"
-            )
-        updated = await self.repository.update(
-            existing["id"], self._prepare_key_fields(encrypted_openai_api_key)
-        )
-        return self._to_response(updated)
-
     async def set_widget_origins(
         self, enterprise_id: str, request: WidgetOriginsRequest
     ) -> OrgSettingsResponse:
@@ -205,34 +178,6 @@ class OrgSettingsService:
 
         invalidate_cors_cache()
         return self._to_response(updated)
-
-    async def delete_openai_key(self, enterprise_id: str) -> OrgSettingsResponse:
-        existing = await self.repository.get_by_enterprise_id(enterprise_id)
-        if not existing:
-            raise HTTPException(
-                status_code=404, detail="Organization settings not found"
-            )
-        updated = await self.repository.update(
-            existing["id"],
-            {
-                "openai_key_encrypted": None,
-                "openai_key_hash": None,
-            },
-        )
-        return self._to_response(updated)
-
-    async def get_decrypted_openai_key(self, enterprise_id: str) -> str | None:
-        existing = await self.repository.get_by_enterprise_id(enterprise_id)
-        if not existing or not existing.get("openai_key_encrypted"):
-            return None
-        try:
-            return self.encryption.decrypt_at_rest(existing["openai_key_encrypted"])
-        except Exception:
-            logger.warning(
-                "Failed to decrypt openai_key for enterprise_id=%s, falling back to config key",
-                enterprise_id,
-            )
-            return None
 
     async def add_usage_cost(
         self,
@@ -303,21 +248,6 @@ class OrgSettingsService:
             raise HTTPException(
                 status_code=404, detail="Organization settings not found"
             )
-        if self._plan_type(existing) == PlanType.BYOK:
-            current = int(existing.get("storage_used_bytes", 0))
-            if current + additional_bytes > BYOK_STORAGE_LIMIT_BYTES:
-                raise HTTPException(
-                    status_code=402,
-                    detail="The 40MB demo storage limit has been reached.",
-                )
-
-    def _prepare_key_fields(self, encrypted_openai_api_key: str) -> dict:
-        api_key = self.encryption.decrypt_from_client(encrypted_openai_api_key)
-        return {
-            "openai_key_encrypted": self.encryption.encrypt_at_rest(api_key),
-            "openai_key_hash": self.encryption.hash_secret(api_key),
-        }
-
     def _plan_type(self, data: dict) -> PlanType:
         return PlanType(data.get("plan_type", PlanType.TRIAL.value))
 
@@ -326,7 +256,6 @@ class OrgSettingsService:
         embedding_cost = float(data.get("usage_embedding_cost", 0.0))
         reply_cost = float(data.get("usage_reply_cost", 0.0))
         storage_used = int(data.get("storage_used_bytes", 0))
-        storage_limit = BYOK_STORAGE_LIMIT_BYTES if plan_type == PlanType.BYOK else None
         return UsageSummaryResponse(
             plan_type=plan_type,
             usage_embedding_cost=embedding_cost,
@@ -335,13 +264,10 @@ class OrgSettingsService:
             embedding_limit=TRIAL_EMBEDDING_LIMIT_USD,
             reply_limit=TRIAL_REPLY_LIMIT_USD,
             storage_used_bytes=storage_used,
-            storage_limit_bytes=storage_limit,
+            storage_limit_bytes=None,
             is_embedding_limit_reached=embedding_cost >= TRIAL_EMBEDDING_LIMIT_USD,
             is_reply_limit_reached=reply_cost >= TRIAL_REPLY_LIMIT_USD,
-            is_storage_limit_reached=(
-                storage_limit is not None and storage_used >= storage_limit
-            ),
-            has_openai_key=bool(data.get("openai_key_encrypted")),
+            is_storage_limit_reached=False,
             contact_email=config["contact_email"],
         )
 
@@ -357,7 +283,6 @@ class OrgSettingsService:
             usage_embedding_cost=float(data.get("usage_embedding_cost", 0.0)),
             usage_reply_cost=float(data.get("usage_reply_cost", 0.0)),
             storage_used_bytes=int(data.get("storage_used_bytes", 0)),
-            has_openai_key=bool(data.get("openai_key_encrypted")),
             privacy_accepted_at=_serialize_dt(data.get("privacy_accepted_at")),
             privacy_version=data.get("privacy_version"),
             allowed_origins=data.get("allowed_origins", []),

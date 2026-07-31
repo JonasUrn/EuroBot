@@ -28,7 +28,6 @@ export interface EnterpriseSummary {
   storage_used_bytes: number;
   usage_embedding_cost: number;
   usage_reply_cost: number;
-  has_openai_key: boolean;
 }
 
 export interface EnterpriseDetail extends EnterpriseSummary {
