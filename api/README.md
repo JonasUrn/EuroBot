@@ -143,6 +143,20 @@ Gotchas:
 
 How many days a newly generated signup code stays redeemable before expiring. Only affects codes created after the value changes.
 
+#### `REQUIRE_SIGNUP_CODE` (default `true`)
+
+Whether `POST /auth/register` demands a valid single-use signup code. Leave it
+at `true` everywhere except your own machine — setting `false` makes company
+registration open to anyone who can reach the API.
+
+With `REQUIRE_SIGNUP_CODE=false` the code is neither validated nor consumed, so
+you can register test companies without minting codes through
+`POST /admin/signup-codes`. The web signup form still shows the field as
+required, so type any placeholder value; the backend ignores it.
+
+`MAX_ACTIVE_COMPANIES` still applies when the gate is off — only a real code
+carrying `max_active_companies_override` can bypass the cap.
+
 #### `FERNET_KEY` (symmetric encryption key)
 
 ```bash

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from app.api.infrastructure.langchain.providers import resolve_provider
+from app.api.infrastructure.llm import resolve_provider
 from app.config import config
 
 

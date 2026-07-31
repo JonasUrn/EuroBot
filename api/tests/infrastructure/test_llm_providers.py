@@ -4,10 +4,7 @@ import pytest
 from hamcrest import assert_that, equal_to
 
 from app.api.infrastructure.langchain.llm import get_llm
-from app.api.infrastructure.langchain.providers import (
-    OPENAI_COMPATIBLE_FACTORY,
-    resolve_provider,
-)
+from app.api.infrastructure.llm import OPENAI_COMPATIBLE_FACTORY, resolve_provider
 
 
 @pytest.mark.parametrize(
@@ -41,7 +38,7 @@ def test_given_openrouter_when_creating_chat_then_uses_registered_endpoint():
     definition, factory = resolve_provider("openrouter")
 
     with patch(
-        "app.api.infrastructure.langchain.providers.ChatOpenAI"
+        "app.api.infrastructure.llm.openai_compatible_factory.ChatOpenAI"
     ) as chat_model:
         factory.create_chat(
             definition,
@@ -62,7 +59,7 @@ def test_given_mistral_when_creating_embeddings_then_uses_registered_endpoint():
     definition, factory = resolve_provider("mistral")
 
     with patch(
-        "app.api.infrastructure.langchain.providers.OpenAIEmbeddings"
+        "app.api.infrastructure.llm.openai_compatible_factory.OpenAIEmbeddings"
     ) as embeddings:
         factory.create_embeddings(
             definition,

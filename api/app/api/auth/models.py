@@ -8,7 +8,9 @@ class RegisterRequest(BaseModel):
     admin_email: EmailStr
     admin_password: str = Field(min_length=8)
     privacy_accepted: bool
-    signup_code: str = Field(min_length=1)
+    # Enforced by AuthService, not by the schema, because REQUIRE_SIGNUP_CODE
+    # can switch the gate off for local development.
+    signup_code: str | None = None
 
 
 class CustomerRegisterRequest(BaseModel):

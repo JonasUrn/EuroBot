@@ -90,6 +90,7 @@ VALUES = {
     ),
     "admin_accounts_json": os.getenv("ADMIN_ACCOUNTS", "[]"),
     "signup_code_ttl_days": int(os.getenv("SIGNUP_CODE_TTL_DAYS", "14")),
+    "require_signup_code": os.getenv("REQUIRE_SIGNUP_CODE", "true").lower() == "true",
     "jwt_anonymous_expiration_minutes": int(
         os.getenv("JWT_ANONYMOUS_EXPIRATION_MINUTES", "60")
     ),

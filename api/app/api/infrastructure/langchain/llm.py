@@ -1,7 +1,7 @@
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from app.api.infrastructure.langchain.config import LangChainConfig
-from app.api.infrastructure.langchain.providers import resolve_provider
+from app.api.infrastructure.llm import resolve_provider
 
 
 def get_llm(
