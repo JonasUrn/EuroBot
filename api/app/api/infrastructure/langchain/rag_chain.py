@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 from collections.abc import AsyncIterator
 
@@ -10,8 +11,13 @@ from app.api.conversation.conversation_models import ConversationMode
 from app.api.infrastructure.langchain.config import LangChainConfig
 from app.api.infrastructure.langchain.embeddings import EmbeddingsService
 from app.api.infrastructure.langchain.llm import get_llm
-from app.api.infrastructure.langchain.vector_store import get_vector_store
+from app.api.infrastructure.langchain.vector_store import (
+    get_vector_store,
+    require_enterprise_id,
+)
 from app.api.infrastructure.language import detect_supported_language
+
+logger = logging.getLogger(__name__)
 
 SOURCE_SNIPPET_MAX_CHARS = 2000
 CHAT_HISTORY_MAX_CHARS = 3000
@@ -20,21 +26,21 @@ CHAT_HISTORY_MAX_CHARS = 3000
 class RAGChain:
     def __init__(
         self,
+        enterprise_id: str,
         llm_provider: str | None = None,
         llm_model: str | None = None,
-        llm_api_key: str | None = None,
-        embedding_api_key: str | None = None,
     ):
+        # Validate the tenant before spending anything on provider clients.
+        self._enterprise_id = require_enterprise_id(enterprise_id)
         self.llm = get_llm(
             streaming=True,
             provider=llm_provider,
             model=llm_model,
-            api_key=llm_api_key,
         )
-        # Create vector store and retriever directly (not using FastAPI DI)
-        embeddings_service = EmbeddingsService(api_key=embedding_api_key)
-        vector_store = get_vector_store(embeddings_service)
-        self.retriever = vector_store.as_retriever() if vector_store else None
+        # Create vector store directly (not using FastAPI DI). The retriever is
+        # built per request because its tenant filter depends on the mode.
+        embeddings_service = EmbeddingsService()
+        self._vector_store = get_vector_store(embeddings_service)
         self.sources: list[SourceReference] = []
         self._setup_chain()
 
@@ -151,14 +157,49 @@ class RAGChain:
 
         return "\n".join(reversed(lines))
 
+    def _assert_no_cross_tenant_docs(self, docs, enterprise_id: str) -> list:
+        """Defence in depth: one foreign chunk invalidates the whole result set."""
+        leaked = [
+            doc
+            for doc in docs
+            if enterprise_id
+            not in (
+                (getattr(doc, "metadata", {}) or {}).get("enterprise_id"),
+                (getattr(doc, "metadata", {}) or {}).get("org_id"),
+            )
+        ]
+        if not leaked:
+            return list(docs)
+
+        logger.error(
+            "ALERT cross-tenant vector leak: dropping all %s results for "
+            "enterprise_id=%s; offending enterprise_ids=%s",
+            len(docs),
+            enterprise_id,
+            sorted(
+                {
+                    str((getattr(doc, "metadata", {}) or {}).get("enterprise_id"))
+                    for doc in leaked
+                }
+            ),
+        )
+        return []
+
     async def astream(
         self,
         query: str,
-        enterprise_id: str | None = None,
+        enterprise_id: str,
         chat_history: list[dict] = None,
         conversation_mode: ConversationMode | str = ConversationMode.CUSTOMER,
         response_language: str | None = None,
     ) -> AsyncIterator[str]:
+        tenant = require_enterprise_id(enterprise_id)
+        if tenant != self._enterprise_id:
+            raise ValueError(
+                "enterprise_id does not match the one this RAGChain was built for; "
+                "refusing to retrieve"
+            )
+
         mode = (
             ConversationMode.INTERNAL
             if conversation_mode == ConversationMode.INTERNAL
@@ -167,38 +208,34 @@ class RAGChain:
         )
         language = response_language or detect_supported_language(query)
 
-        if not self.retriever:
+        if not self._vector_store:
             docs = []
         else:
-            current_search_kwargs = getattr(self.retriever, "search_kwargs", {}) or {}
             top_k = max(int(LangChainConfig.RETRIEVER_TOP_K), 1)
-            self.retriever.search_kwargs = {
-                **current_search_kwargs,
-                "k": top_k,
-            }
+            # The tenant (and internal_use_only) filter is applied server-side by
+            # Chroma before similarity scoring, so top_k is spent on this
+            # tenant's own chunks.
+            retriever = self._vector_store.as_retriever(
+                tenant,
+                include_internal=mode == ConversationMode.INTERNAL,
+                k=top_k,
+            )
 
             docs = await asyncio.to_thread(
-                self.retriever.invoke,
+                retriever.invoke,
                 query,
             )
 
-            if enterprise_id:
-                docs = [
-                    doc
-                    for doc in docs
-                    if (
-                        doc.metadata.get("enterprise_id") == enterprise_id
-                        or doc.metadata.get("org_id") == enterprise_id
-                    )
-                ]
+            docs = self._assert_no_cross_tenant_docs(docs, tenant)
 
-            # Filter by internal_use_only based on conversation mode
             if mode != ConversationMode.INTERNAL:
-                # For customer mode, exclude internal-only documents
+                # Second belt behind the server-side internal_use_only filter.
                 docs = [
                     doc
                     for doc in docs
-                    if not doc.metadata.get("internal_use_only", False)
+                    if not (getattr(doc, "metadata", {}) or {}).get(
+                        "internal_use_only", False
+                    )
                 ]
 
             docs = docs[:top_k]
@@ -264,14 +301,12 @@ class RAGChain:
 
 
 def get_rag_chain(
+    enterprise_id: str,
     llm_provider: str | None = None,
     llm_model: str | None = None,
-    llm_api_key: str | None = None,
-    embedding_api_key: str | None = None,
 ) -> RAGChain:
     return RAGChain(
+        enterprise_id=enterprise_id,
         llm_provider=llm_provider,
         llm_model=llm_model,
-        llm_api_key=llm_api_key,
-        embedding_api_key=embedding_api_key,
     )

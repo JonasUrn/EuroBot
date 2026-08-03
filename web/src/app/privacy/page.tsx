@@ -39,23 +39,6 @@ export default function PrivacyPage() {
 
         <section className="mt-7 space-y-3.5 text-[13.5px] leading-[1.7] text-[var(--fg-muted)]">
           <h2 className="text-[17px] font-semibold text-[var(--fg)]">
-            API keys
-          </h2>
-          <p>
-            If you choose the bring-your-own-key plan, your OpenAI API key is
-            encrypted before submission, encrypted at rest, and used only for
-            your organization. The key is never returned by the API after it is
-            saved.
-          </p>
-          <p>
-            Use a separate OpenAI key for this demo and set a spending cap in
-            OpenAI before submitting the key. You remain responsible for any API
-            usage or provider charges connected to your key.
-          </p>
-        </section>
-
-        <section className="mt-7 space-y-3.5 text-[13.5px] leading-[1.7] text-[var(--fg-muted)]">
-          <h2 className="text-[17px] font-semibold text-[var(--fg)]">
             Contact
           </h2>
           <p>

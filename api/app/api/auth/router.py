@@ -36,8 +36,6 @@ async def register(
         company_name=request.company_name,
         admin_email=request.admin_email,
         admin_password=request.admin_password,
-        plan_type=request.plan_type,
-        encrypted_openai_api_key=request.encrypted_openai_api_key,
         privacy_accepted=request.privacy_accepted,
         signup_code=request.signup_code,
     )

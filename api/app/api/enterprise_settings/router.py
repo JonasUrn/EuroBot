@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends
 
 from app.api.auth.dependencies import require_admin, require_employee
 from app.api.enterprise_settings.models import (
-    OrgSettingsApiKeyPatch,
     OrgSettingsPatch,
     OrgSettingsPublicResponse,
     OrgSettingsResponse,
@@ -52,25 +51,6 @@ async def get_usage_summary(
     current_user: Annotated[UserResponse, Depends(require_employee)],
 ) -> UsageSummaryResponse:
     return await service.get_usage_summary(current_user.enterprise_id)
-
-
-@router.put("/api-key", response_model=OrgSettingsResponse)
-async def set_openai_api_key(
-    patch: OrgSettingsApiKeyPatch,
-    service: Annotated[OrgSettingsService, Depends()],
-    current_user: Annotated[UserResponse, Depends(require_admin)],
-) -> OrgSettingsResponse:
-    return await service.set_openai_key(
-        current_user.enterprise_id, patch.encrypted_openai_api_key
-    )
-
-
-@router.delete("/api-key", response_model=OrgSettingsResponse)
-async def delete_openai_api_key(
-    service: Annotated[OrgSettingsService, Depends()],
-    current_user: Annotated[UserResponse, Depends(require_admin)],
-) -> OrgSettingsResponse:
-    return await service.delete_openai_key(current_user.enterprise_id)
 
 
 @router.put("/widget-origins", response_model=OrgSettingsResponse)

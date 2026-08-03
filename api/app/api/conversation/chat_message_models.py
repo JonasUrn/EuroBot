@@ -52,6 +52,8 @@ class ChatMessageResponse(BaseModel):
     response_type: AssistantResponseType | None = None
     answer_type: AnswerType | None = None
     total_tokens: int | None = None
+    model_provider: str | None = None
+    model_name: str | None = None
     sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
 
@@ -70,4 +72,6 @@ class StreamingChunk(BaseModel):
     response_type: AssistantResponseType | None = None
     answer_type: AnswerType | None = None
     total_tokens: int | None = None
+    model_provider: str | None = None
+    model_name: str | None = None
     sources: list[SourceReference] = Field(default_factory=list)

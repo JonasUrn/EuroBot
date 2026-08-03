@@ -26,9 +26,30 @@ from app.api.enterprise_settings.models import (
     PlanType,
 )
 from app.api.user.models import UserRole
+from app.config import config
 
 
 class TestChatMessageService:
+    @pytest.mark.asyncio
+    async def test_given_assistant_message_when_saving_then_persists_model_provenance(
+        self,
+    ):
+        message_repo = MagicMock()
+        message_repo.create = AsyncMock(side_effect=lambda message: message)
+        service = ChatMessageService(
+            message_repo, MagicMock(), MagicMock(), MagicMock()
+        )
+
+        saved = await service._save_message(
+            conversation_id="conv_1",
+            enterprise_id="ent_1",
+            role=MessageRole.ASSISTANT,
+            content="Generated response",
+        )
+
+        assert_that(saved["model_provider"], equal_to(config["model_provider"]))
+        assert_that(saved["model_name"], equal_to(config["model_name"]))
+
     @pytest.mark.asyncio
     async def test_given_lithuanian_default_language_when_resolving_response_language_then_uses_default(
         self,
@@ -439,6 +460,7 @@ class TestChatMessageService:
 
         captured_history = None
         captured_response_language = None
+        captured_enterprise_id = None
 
         async def _mock_astream(
             query,
@@ -448,7 +470,9 @@ class TestChatMessageService:
             response_language=None,
         ):
             nonlocal captured_history, captured_response_language
-            _ = query, enterprise_id, conversation_mode
+            nonlocal captured_enterprise_id
+            _ = query, conversation_mode
+            captured_enterprise_id = enterprise_id
             captured_history = chat_history
             captured_response_language = response_language
             yield "Use the return label from your account."
@@ -470,7 +494,7 @@ class TestChatMessageService:
             patch(
                 "app.api.conversation.chat_message_service.get_rag_chain",
                 return_value=mock_rag_chain,
-            ),
+            ) as mock_get_rag_chain,
             patch(
                 "app.api.conversation.chat_message_service.get_token_counter",
                 return_value=mock_token_counter,
@@ -496,6 +520,12 @@ class TestChatMessageService:
         assert_that(captured_history, equal_to(recent_history))
         assert_that(captured_response_language, equal_to("lithuanian"))
         assert_that(events, has_length(2))
+        # The conversation's tenant must reach both the chain construction and
+        # the retrieval call - it is what scopes the vector search.
+        assert_that(
+            mock_get_rag_chain.call_args.kwargs["enterprise_id"], equal_to("ent_1")
+        )
+        assert_that(captured_enterprise_id, equal_to("ent_1"))
 
     @pytest.mark.asyncio
     async def test_given_open_support_conversation_when_streaming_then_skips_ai_reply(

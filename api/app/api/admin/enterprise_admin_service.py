@@ -230,7 +230,6 @@ class EnterpriseAdminService:
                 (settings or {}).get("usage_embedding_cost", 0.0)
             ),
             usage_reply_cost=float((settings or {}).get("usage_reply_cost", 0.0)),
-            has_openai_key=bool((settings or {}).get("openai_key_encrypted")),
         )
 
     @staticmethod

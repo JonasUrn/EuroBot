@@ -25,6 +25,7 @@ from app.api.infrastructure.langchain.config import LangChainConfig
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
 from app.api.user.service import UserService
+from app.config import config
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,8 @@ class ConversationService:
                         "content": greeting,
                         "response_type": "neutral",
                         "total_tokens": None,
+                        "model_provider": config["model_provider"],
+                        "model_name": config["model_name"],
                         "created_at": now,
                     }
                 )
@@ -330,6 +333,8 @@ class ConversationService:
                     "content": system_message_content,
                     "response_type": "neutral",
                     "total_tokens": None,
+                    "model_provider": config["model_provider"],
+                    "model_name": config["model_name"],
                     "created_at": datetime.now(UTC),
                 }
             )

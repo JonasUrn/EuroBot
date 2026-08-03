@@ -73,8 +73,13 @@ Expected:
 - `CLOUDFLARE_ACCESS_CLIENT_SECRET`
 - `MONGODB_URI`
 - `DATABASE_NAME`
-- `OPENAI_API_KEY`
-- `API_KEY`
+- `MODEL_PROVIDER`
+- `MODEL_NAME`
+- `MODEL_API_KEY`
+- `EMBEDDING_PROVIDER`
+- `EMBEDDING_MODEL`
+- `EMBEDDING_API_KEY` (optional; defaults to `MODEL_API_KEY`)
+- `FERNET_KEY`
 - `JWT_SECRET_KEY`
 - `HETZNER_HOST` = `204.168.202.146`
 - `HETZNER_USER` = `root`
@@ -101,10 +106,13 @@ Set/confirm these values:
 - `CLOUDFLARE_ACCESS_CLIENT_SECRET=<value>`
 - `MONGODB_URI=<value>`
 - `DATABASE_NAME=cs_support_bot`
-- `OPENAI_API_KEY=<value>`
-- `API_KEY=<value>`
+- `MODEL_PROVIDER=openai`
+- `MODEL_NAME=<value>`
+- `MODEL_API_KEY=<value>`
 - `EMBEDDING_PROVIDER=openai`
 - `EMBEDDING_MODEL=text-embedding-3-small`
+- `EMBEDDING_API_KEY=<optional value>`
+- `FERNET_KEY=<value>`
 - `JWT_SECRET_KEY=<value>`
 
 Save and restart app service.

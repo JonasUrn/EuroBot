@@ -1,5 +1,5 @@
 export type UserRole = 'admin' | 'employee' | 'user' | 'owner' | 'anonymous';
-export type PlanType = 'trial' | 'byok';
+export type PlanType = 'trial';
 export type UserStatus = 'active' | 'pending';
 
 export interface User {
@@ -18,8 +18,6 @@ export interface RegisterRequest {
   company_name: string;
   admin_email: string;
   admin_password: string;
-  plan_type: PlanType;
-  encrypted_openai_api_key?: string | null;
   privacy_accepted: boolean;
   signup_code: string;
 }

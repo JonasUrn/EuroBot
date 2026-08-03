@@ -7,9 +7,8 @@ from fastapi import Depends, HTTPException
 from app.api.auth.models import TokenPayload, TokenResponse
 from app.api.enterprise.models import EnterpriseCreate
 from app.api.enterprise.service import EnterpriseService
-from app.api.enterprise_settings.models import PlanType
 from app.api.infrastructure.email_invites.service import EmailInviteService
-from app.api.signup_codes.service import SignupCodeService
+from app.api.signup_codes.service import INVALID_CODE_MESSAGE, SignupCodeService
 from app.api.user.models import UserCreate, UserResponse, UserRole, UserStatus
 from app.api.user.service import UserService, verify_password
 from app.config import config
@@ -66,30 +65,39 @@ class AuthService:
         except jwt.InvalidTokenError as e:
             raise HTTPException(status_code=401, detail="Invalid token") from e
 
+    async def _consume_signup_code(
+        self, signup_code: str | None, admin_email: str
+    ) -> tuple[str | None, bool]:
+        """Returns (code_id, bypass_company_cap). Both are inert when the gate is off."""
+        if not config["require_signup_code"]:
+            return None, False
+
+        if not signup_code or not signup_code.strip():
+            raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
+
+        code_record = await self.signup_code_service.consume(
+            raw_code=signup_code, admin_email=admin_email
+        )
+        return code_record["id"], bool(
+            code_record.get("max_active_companies_override", False)
+        )
+
     async def register(
         self,
         company_name: str,
         admin_email: str,
         admin_password: str,
-        signup_code: str,
-        plan_type: PlanType = PlanType.TRIAL,
-        encrypted_openai_api_key: str | None = None,
+        signup_code: str | None = None,
         privacy_accepted: bool = False,
     ) -> TokenResponse:
-        code_record = await self.signup_code_service.consume(
-            raw_code=signup_code, admin_email=admin_email
-        )
-        code_id = code_record["id"]
-        bypass_company_cap = bool(
-            code_record.get("max_active_companies_override", False)
+        code_id, bypass_company_cap = await self._consume_signup_code(
+            signup_code, admin_email
         )
 
         enterprise_data = EnterpriseCreate(
             name=company_name,
             email=admin_email,
             password=admin_password,
-            plan_type=plan_type,
-            encrypted_openai_api_key=encrypted_openai_api_key,
             privacy_accepted=privacy_accepted,
         )
 
@@ -98,12 +106,14 @@ class AuthService:
                 enterprise_data, bypass_company_cap=bypass_company_cap
             )
         except Exception:
-            await self.signup_code_service.restore(code_id)
+            if code_id is not None:
+                await self.signup_code_service.restore(code_id)
             raise
 
         user = await self.user_service.get_by_email(admin_email)
         if not user:
-            await self.signup_code_service.restore(code_id)
+            if code_id is not None:
+                await self.signup_code_service.restore(code_id)
             raise HTTPException(
                 status_code=500,
                 detail=(
@@ -112,7 +122,8 @@ class AuthService:
                 ),
             )
 
-        await self.signup_code_service.finalize(code_id, enterprise.id)
+        if code_id is not None:
+            await self.signup_code_service.finalize(code_id, enterprise.id)
 
         token = self.create_access_token(user)
         return TokenResponse(access_token=token)

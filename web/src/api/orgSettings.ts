@@ -4,11 +4,10 @@ export interface OrgSettings {
   id: string;
   enterprise_id: string;
   title: string;
-  plan_type: 'trial' | 'byok';
+  plan_type: 'trial';
   usage_embedding_cost: number;
   usage_reply_cost: number;
   storage_used_bytes: number;
-  has_openai_key: boolean;
   privacy_accepted_at: string | null;
   privacy_version: string | null;
   allowed_origins: string[];
@@ -20,7 +19,7 @@ export interface OrgSettingsPublic {
 }
 
 export interface UsageSummary {
-  plan_type: 'trial' | 'byok';
+  plan_type: 'trial';
   usage_embedding_cost: number;
   usage_reply_cost: number;
   total_cost: number;
@@ -31,7 +30,6 @@ export interface UsageSummary {
   is_embedding_limit_reached: boolean;
   is_reply_limit_reached: boolean;
   is_storage_limit_reached: boolean;
-  has_openai_key: boolean;
   contact_email: string;
 }
 
@@ -48,17 +46,6 @@ export const orgSettingsApi = {
     apiClient<OrgSettingsPublic[]>('/org-settings/public', { skipAuth: true }),
 
   getUsage: () => apiClient<UsageSummary>('/org-settings/usage'),
-
-  setApiKey: (encrypted_openai_api_key: string) =>
-    apiClient<OrgSettings>('/org-settings/api-key', {
-      method: 'PUT',
-      body: JSON.stringify({ encrypted_openai_api_key }),
-    }),
-
-  removeApiKey: () =>
-    apiClient<OrgSettings>('/org-settings/api-key', {
-      method: 'DELETE',
-    }),
 
   setWidgetOrigins: (origins: string[]) =>
     apiClient<OrgSettings>('/org-settings/widget-origins', {

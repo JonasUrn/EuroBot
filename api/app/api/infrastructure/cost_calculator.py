@@ -4,7 +4,6 @@ from app.config import config
 
 TRIAL_EMBEDDING_LIMIT_USD = 3.0
 TRIAL_REPLY_LIMIT_USD = 4.0
-BYOK_STORAGE_LIMIT_BYTES = 40 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -20,13 +19,10 @@ REPLY_PRICING: dict[str, TokenPricing] = {
     ),
     "openai:gpt4o-mini": TokenPricing(input_per_1m=0.15, output_per_1m=0.60),
     "openai:gpt-4o-mini": TokenPricing(input_per_1m=0.15, output_per_1m=0.60),
-    "groq:llama-3.1-70b-versatile": TokenPricing(input_per_1m=0.59, output_per_1m=0.79),
-    "gemini:gemini-2.0-flash": TokenPricing(input_per_1m=0.10, output_per_1m=0.40),
 }
 
 EMBEDDING_PRICING_PER_1M: dict[str, float] = {
     "openai:text-embedding-3-small": 0.02,
-    "voyage:voyage-4": 0.12,
 }
 
 

@@ -33,6 +33,13 @@ def _make_org_settings_service() -> MagicMock:
     return mock_org_settings_service
 
 
+def _make_vector_store() -> MagicMock:
+    mock_vector_store = MagicMock()
+    mock_vector_store.aadd_documents = AsyncMock(return_value=None)
+    mock_vector_store.delete_document = AsyncMock(return_value=None)
+    return mock_vector_store
+
+
 def _make_document_service(
     mock_repo: MagicMock,
     mock_chunk_repo: MagicMock,
@@ -68,12 +75,7 @@ class TestDocumentService:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=0)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -94,12 +96,7 @@ class TestDocumentService:
     async def test_given_unsupported_file_type_when_uploading_then_raises_400(self):
         mock_repo = MagicMock()
         mock_chunk_repo = MagicMock()
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -118,12 +115,7 @@ class TestDocumentService:
     async def test_given_file_too_large_when_uploading_then_raises_400(self):
         mock_repo = MagicMock()
         mock_chunk_repo = MagicMock()
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -161,12 +153,7 @@ class TestDocumentService:
         )
         mock_chunk_repo = MagicMock()
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -182,12 +169,7 @@ class TestDocumentService:
         mock_repo.get_by_id = AsyncMock(return_value=None)
         mock_chunk_repo = MagicMock()
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -209,12 +191,7 @@ class TestDocumentService:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.delete_by_document_id = AsyncMock(return_value=2)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -257,12 +234,7 @@ class TestDocumentService:
         )
         mock_chunk_repo = MagicMock()
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -295,12 +267,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=1)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -343,12 +310,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=1)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -406,12 +368,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=1)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -464,12 +421,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=0)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -507,12 +459,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create_many = AsyncMock(return_value=5)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -545,12 +492,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.delete_by_document_id = AsyncMock(return_value=5)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -568,12 +510,7 @@ class TestDocumentChunking:
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.delete_by_document_id = AsyncMock()
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -611,12 +548,7 @@ class TestDocumentChunking:
         )
         mock_chunk_repo.delete_by_document_id = AsyncMock(return_value=None)
 
-        mock_vector_store = MagicMock()
-        mock_vector_store.aadd_documents = AsyncMock(return_value=None)
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = AsyncMock(
-            return_value=MagicMock(deleted_count=0)
-        )
+        mock_vector_store = _make_vector_store()
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
 
@@ -635,14 +567,7 @@ class TestDocumentChunking:
             exc_info.value.detail, contains_string("Failed to create document chunks")
         )
         mock_repo.delete.assert_called_once_with("doc_rollback")
-        mock_vector_store._collection.delete_many.assert_called_once_with(
-            {
-                "$or": [
-                    {"document_id": "doc_rollback"},
-                    {"metadata.document_id": "doc_rollback"},
-                ]
-            }
-        )
+        mock_vector_store.delete_document.assert_awaited_once_with("doc_rollback")
 
     @pytest.mark.asyncio
     async def test_given_vector_store_indexing_fails_when_uploading_then_rolls_back_vector_store(
@@ -670,13 +595,9 @@ class TestDocumentChunking:
         mock_chunk_repo.create_many = AsyncMock(return_value=1)
         mock_chunk_repo.delete_by_document_id = AsyncMock(return_value=None)
 
-        mock_vector_store = MagicMock()
+        mock_vector_store = _make_vector_store()
         mock_vector_store.aadd_documents = AsyncMock(
             side_effect=HTTPException(status_code=429, detail="Rate limit reached")
-        )
-        mock_vector_store._collection = MagicMock()
-        mock_vector_store._collection.delete_many = MagicMock(
-            return_value=MagicMock(deleted_count=0)
         )
 
         service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
@@ -694,11 +615,35 @@ class TestDocumentChunking:
         assert_that(exc_info.value.status_code, equal_to(429))
         mock_repo.delete.assert_called_once_with("doc_vs_rollback")
         mock_chunk_repo.delete_by_document_id.assert_called_once_with("doc_vs_rollback")
-        mock_vector_store._collection.delete_many.assert_called_once_with(
-            {
-                "$or": [
-                    {"document_id": "doc_vs_rollback"},
-                    {"metadata.document_id": "doc_vs_rollback"},
-                ]
+        mock_vector_store.delete_document.assert_awaited_once_with("doc_vs_rollback")
+
+    @pytest.mark.asyncio
+    async def test_given_vector_delete_fails_when_deleting_then_returns_500(self):
+        mock_repo = MagicMock()
+        mock_repo.get_by_id = AsyncMock(
+            return_value={
+                "id": "doc_id",
+                "enterprise_id": "enterprise_123",
+                "file_size": 11,
             }
         )
+        mock_repo.delete = AsyncMock(return_value=True)
+
+        mock_chunk_repo = MagicMock()
+        mock_chunk_repo.delete_by_document_id = AsyncMock(return_value=None)
+
+        mock_vector_store = _make_vector_store()
+        mock_vector_store.delete_document = AsyncMock(
+            side_effect=RuntimeError("chroma unavailable")
+        )
+
+        service = _make_document_service(mock_repo, mock_chunk_repo, mock_vector_store)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await service.delete("doc_id")
+
+        assert_that(exc_info.value.status_code, equal_to(500))
+        assert_that(
+            exc_info.value.detail, contains_string("Failed to delete document vectors")
+        )
+        mock_repo.delete.assert_not_called()

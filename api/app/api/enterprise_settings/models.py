@@ -10,7 +10,6 @@ _HTTPS_ORIGIN_RE = re.compile(
 
 class PlanType(StrEnum):
     TRIAL = "trial"
-    BYOK = "byok"
 
 
 class DefaultLanguage(StrEnum):
@@ -27,7 +26,6 @@ class OrgSettingsResponse(BaseModel):
     usage_embedding_cost: float = 0
     usage_reply_cost: float = 0
     storage_used_bytes: int = 0
-    has_openai_key: bool = False
     privacy_accepted_at: str | None = None
     privacy_version: str | None = None
     allowed_origins: list[str] = []
@@ -50,10 +48,6 @@ class OrgSettingsPatch(BaseModel):
     allow_anonymous_reference_docs: bool | None = None
     allow_logged_in_reference_docs: bool | None = None
     allow_reference_highlights: bool | None = None
-
-
-class OrgSettingsApiKeyPatch(BaseModel):
-    encrypted_openai_api_key: str = Field(min_length=1)
 
 
 class WidgetOriginsRequest(BaseModel):
@@ -85,5 +79,4 @@ class UsageSummaryResponse(BaseModel):
     is_embedding_limit_reached: bool
     is_reply_limit_reached: bool
     is_storage_limit_reached: bool
-    has_openai_key: bool
     contact_email: str

@@ -35,7 +35,6 @@ class EnterpriseSummary(BaseModel):
     storage_used_bytes: int
     usage_embedding_cost: float
     usage_reply_cost: float
-    has_openai_key: bool
 
 
 class EnterpriseDetail(EnterpriseSummary):

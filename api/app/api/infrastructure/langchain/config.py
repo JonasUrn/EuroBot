@@ -3,7 +3,6 @@ from app.config import config
 
 class LangChainConfig:
     API_KEY: str = config.get("model_api_key", "")
-    OPENAI_API_KEY: str = config.get("openai_api_key", "")
     MODEL_PROVIDER: str = config.get("model_provider", "openai")
     MODEL_NAME: str = config.get("model_name", "gpt-5.4-nano-2026-03-17")
     TEMPERATURE: float = config.get("temperature", 0.1)
