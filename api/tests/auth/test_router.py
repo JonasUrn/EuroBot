@@ -1,4 +1,6 @@
+import hashlib
 import re
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -294,6 +296,116 @@ class TestAnonymousAuthRouter:
         )
 
         assert_that(response.status_code, equal_to(403))
+
+    @pytest.mark.asyncio
+    async def test_given_opt_in_when_creating_browser_session_then_stores_only_hash(
+        self, anonymous_client, test_db
+    ):
+        response = await anonymous_client.post("/auth/anonymous/browser-session")
+
+        assert_that(response.status_code, equal_to(200))
+        browser_token = response.json()["browser_token"]
+        stored = await test_db["anonymous_browser_sessions"].find_one(
+            {"user_id": anonymous_client.user.id}
+        )
+        assert_that(
+            stored["token_hash"],
+            equal_to(hashlib.sha256(browser_token.encode()).hexdigest()),
+        )
+        assert_that(stored.get("browser_token"), none())
+        assert_that(stored["enterprise_id"], equal_to(anonymous_client.enterprise_id))
+        assert_that(
+            stored["policy_version"], equal_to(config["privacy_policy_version"])
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_valid_browser_session_when_resuming_then_rotates_token(
+        self, anonymous_client, test_client, test_db
+    ):
+        created = await anonymous_client.post("/auth/anonymous/browser-session")
+        original_token = created.json()["browser_token"]
+
+        resumed = await test_client.post(
+            "/auth/anonymous/resume",
+            json={
+                "enterprise_id": anonymous_client.enterprise_id,
+                "browser_token": original_token,
+            },
+        )
+
+        assert_that(resumed.status_code, equal_to(200))
+        assert_that(resumed.json(), has_key("access_token"))
+        rotated_token = resumed.json()["browser_token"]
+        assert_that(rotated_token == original_token, equal_to(False))
+        stored = await test_db["anonymous_browser_sessions"].find_one(
+            {"user_id": anonymous_client.user.id}
+        )
+        assert_that(
+            stored["token_hash"],
+            equal_to(hashlib.sha256(rotated_token.encode()).hexdigest()),
+        )
+
+        replay = await test_client.post(
+            "/auth/anonymous/resume",
+            json={
+                "enterprise_id": anonymous_client.enterprise_id,
+                "browser_token": original_token,
+            },
+        )
+        assert_that(replay.status_code, equal_to(401))
+
+    @pytest.mark.asyncio
+    async def test_given_expired_or_wrong_enterprise_browser_session_then_rejects(
+        self, anonymous_client, test_client, test_db
+    ):
+        created = await anonymous_client.post("/auth/anonymous/browser-session")
+        browser_token = created.json()["browser_token"]
+
+        wrong_enterprise = await test_client.post(
+            "/auth/anonymous/resume",
+            json={
+                "enterprise_id": "different-enterprise",
+                "browser_token": browser_token,
+            },
+        )
+        assert_that(wrong_enterprise.status_code, equal_to(401))
+
+        await test_db["anonymous_browser_sessions"].update_one(
+            {"user_id": anonymous_client.user.id},
+            {"$set": {"expires_at": datetime.now(UTC) - timedelta(minutes=1)}},
+        )
+
+        expired = await test_client.post(
+            "/auth/anonymous/resume",
+            json={
+                "enterprise_id": anonymous_client.enterprise_id,
+                "browser_token": browser_token,
+            },
+        )
+        assert_that(expired.status_code, equal_to(401))
+
+    @pytest.mark.asyncio
+    async def test_given_browser_session_when_revoked_then_cannot_resume(
+        self, anonymous_client, test_client
+    ):
+        created = await anonymous_client.post("/auth/anonymous/browser-session")
+        browser_token = created.json()["browser_token"]
+
+        revoked = await anonymous_client.request(
+            "DELETE",
+            "/auth/anonymous/browser-session",
+            json={"browser_token": browser_token},
+        )
+        assert_that(revoked.status_code, equal_to(204))
+
+        resumed = await test_client.post(
+            "/auth/anonymous/resume",
+            json={
+                "enterprise_id": anonymous_client.enterprise_id,
+                "browser_token": browser_token,
+            },
+        )
+        assert_that(resumed.status_code, equal_to(401))
 
 
 class TestPasswordFlowsRouter:

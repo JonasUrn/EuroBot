@@ -16,6 +16,10 @@ from app.api.enterprise_settings.models import DefaultLanguage, OrgSettingsRespo
 
 
 def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
+    if not isinstance(
+        getattr(mock_message_repo, "get_latest_by_conversations", None), AsyncMock
+    ):
+        mock_message_repo.get_latest_by_conversations = AsyncMock(return_value={})
     mock_user_service = MagicMock()
     mock_user_service.get_by_id = AsyncMock(return_value=MagicMock(email=user_email))
     mock_notification_service = MagicMock()
@@ -149,8 +153,19 @@ class TestConversationService:
         message_payload = mock_message_repo.create.await_args.args[0]
         assert_that(
             message_payload["content"],
-            equal_to("Sveiki! Kuo galiu jums padėti šiandien?"),
+            equal_to(
+                "Sveiki! Esu dirbtinio intelekto (DI) asistentas. "
+                "Kuo galiu jums padėti šiandien?"
+            ),
         )
+
+    def test_given_configured_greetings_then_every_message_discloses_ai(self):
+        from app.api.infrastructure.langchain.config import LangChainConfig
+
+        for greeting in LangChainConfig.GREETING_MESSAGES:
+            assert "AI assistant" in greeting
+        for greeting in LangChainConfig.GREETING_MESSAGES_BY_LANGUAGE["lithuanian"]:
+            assert "dirbtinio intelekto (DI) asistent" in greeting
 
     @pytest.mark.asyncio
     async def test_given_internal_conversation_when_creating_then_skips_greeting(
@@ -245,6 +260,45 @@ class TestConversationService:
         assert_that(result.conversations, has_length(1))
         assert_that(result.total, equal_to(1))
         assert_that(result.has_more, is_(False))
+
+    @pytest.mark.asyncio
+    async def test_given_conversations_when_list_then_adds_latest_message_preview(self):
+        now = datetime.now(UTC)
+        mock_repo = MagicMock()
+        mock_repo.get_by_user = AsyncMock(
+            return_value=(
+                [
+                    {
+                        "id": "conv_1",
+                        "user_id": "user_1",
+                        "enterprise_id": "ent_1",
+                        "title": "Delivery",
+                        "status": "bot",
+                        "created_at": now,
+                        "updated_at": now,
+                    }
+                ],
+                1,
+            )
+        )
+        mock_message_repo = MagicMock()
+        mock_message_repo.get_latest_by_conversations = AsyncMock(
+            return_value={
+                "conv_1": {
+                    "content": "Your order is on the way.",
+                    "created_at": now,
+                }
+            }
+        )
+        service = _make_service(mock_repo, mock_message_repo)
+
+        result = await service.list_conversations("user_1")
+
+        assert_that(
+            result.conversations[0].last_message_preview,
+            equal_to("Your order is on the way."),
+        )
+        assert_that(result.conversations[0].last_message_at, equal_to(now))
 
     @pytest.mark.asyncio
     async def test_given_org_conversations_when_list_org_then_returns_all_for_enterprise(

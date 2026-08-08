@@ -13,7 +13,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ## EPIC A — Phase 0: High-risk quick wins
 
-### TASK A1 — Enforce server-side tenant isolation on vector search
+### TASK A1 — Enforce server-side tenant isolation on vector search - DONE
 
 - Fixes the live cross-tenant leak in `rag_chain.py` and the silent
   answer-quality bug (top-k applied before tenant filter).
@@ -52,7 +52,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ---
 
-### TASK A2 — AI disclosure + human-escape in the chat widget
+### TASK A2 — AI disclosure + human-escape in the chat widget - DONE
 
 - AI Act Art. 50(1). Cheapest legal item; also delivers the §6 human-escape
   route.
@@ -85,7 +85,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ---
 
-### TASK A3 — Harden model provider routing + mandatory encryption key
+### TASK A3 — Harden model provider routing + mandatory encryption key - DONE
 
 - Kills the silent US (Groq) fallback and the ephemeral-Fernet-key footgun.
 

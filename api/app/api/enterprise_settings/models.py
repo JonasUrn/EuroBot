@@ -39,6 +39,7 @@ class OrgSettingsPublicResponse(BaseModel):
     enterprise_id: str
     title: str
     logo: str | None = None
+    default_language: DefaultLanguage = DefaultLanguage.ENGLISH
 
 
 class OrgSettingsPatch(BaseModel):

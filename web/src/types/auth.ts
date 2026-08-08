@@ -33,6 +33,16 @@ export interface AuthResponse {
   token_type: 'bearer';
 }
 
+export interface BrowserSessionResponse {
+  browser_token: string;
+  expires_at: string;
+}
+
+export interface BrowserSessionResumeResponse extends BrowserSessionResponse {
+  access_token: string;
+  token_type: 'bearer';
+}
+
 export interface OrgUser {
   id: string;
   email: string;

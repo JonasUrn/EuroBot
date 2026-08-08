@@ -10,6 +10,7 @@ from app.api.admin.models import (
     EnterpriseDetail,
     EnterpriseSummary,
 )
+from app.api.auth.browser_session_repository import BrowserSessionRepository
 from app.api.conversation.chat_message_repository import ChatMessageRepository
 from app.api.conversation.conversation_repository import ConversationRepository
 from app.api.conversation.websocket_manager import manager as ws_manager
@@ -39,6 +40,7 @@ class EnterpriseAdminService:
         document_repo: Annotated[DocumentRepository, Depends()],
         chunk_repo: Annotated[DocumentChunkRepository, Depends()],
         auth_token_repo: Annotated[AuthTokenRepository, Depends()],
+        browser_session_repo: Annotated[BrowserSessionRepository, Depends()],
         vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
     ):
         self.enterprise_repo = enterprise_repo
@@ -49,6 +51,7 @@ class EnterpriseAdminService:
         self.document_repo = document_repo
         self.chunk_repo = chunk_repo
         self.auth_token_repo = auth_token_repo
+        self.browser_session_repo = browser_session_repo
         self.vector_store = vector_store
 
     async def list_enterprises(self) -> list[EnterpriseSummary]:
@@ -88,8 +91,19 @@ class EnterpriseAdminService:
             self.user_repo.collection, {"enterprise_id": enterprise_id}
         )
         user_ids = [str(d["_id"]) for d in user_docs]
+        browser_session_count = (
+            await self.browser_session_repo.collection.count_documents(
+                {"enterprise_id": enterprise_id}
+            )
+        )
 
-        if not enterprise and not conv_ids and not doc_ids and not user_ids:
+        if (
+            not enterprise
+            and not conv_ids
+            and not doc_ids
+            and not user_ids
+            and browser_session_count == 0
+        ):
             return CascadeDeleteResponse(
                 enterprise_id=enterprise_id,
                 deleted={},
@@ -161,26 +175,32 @@ class EnterpriseAdminService:
         else:
             deleted["auth_tokens"] = 0
 
-        # 7) users
+        # 7) anonymous browser sessions
+        result = await self.browser_session_repo.collection.delete_many(
+            {"enterprise_id": enterprise_id}
+        )
+        deleted["anonymous_browser_sessions"] = result.deleted_count
+
+        # 8) users
         result = await self.user_repo.collection.delete_many(
             {"enterprise_id": enterprise_id}
         )
         deleted["users"] = result.deleted_count
 
-        # 8) enterprise_settings
+        # 9) enterprise_settings
         result = await self.org_settings_repo.collection.delete_many(
             {"enterprise_id": enterprise_id}
         )
         deleted["enterprise_settings"] = result.deleted_count
 
-        # 9) enterprises
+        # 10) enterprises
         if enterprise:
             ok = await self.enterprise_repo.delete(enterprise_id)
             deleted["enterprises"] = 1 if ok else 0
         else:
             deleted["enterprises"] = 0
 
-        # 10) trailing sweep for chat_messages created during the race window
+        # 11) trailing sweep for chat_messages created during the race window
         if conv_ids:
             sweep = await self.chat_message_repo.collection.delete_many(
                 {"conversation_id": {"$in": conv_ids}}

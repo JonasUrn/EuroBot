@@ -186,13 +186,14 @@
             <span class="num">3</span>
             <div>
               <strong
-                >Chat history persists on refresh
-                <span class="badge badge-green">localStorage</span></strong
+                >AI disclosure and inbox first
+                <span class="badge badge-green">always visible</span></strong
               >
               <small
-                >Send a message, then hard-refresh this page (Ctrl+Shift+R). The
-                conversation should reload — same messages, no new anonymous
-                user created.</small
+                >Open the widget. The header and disclosure strip must identify
+                the AI assistant, the first screen must be Messages, and no
+                conversation should be created until you click
+                <code>Send us a message</code>.</small
               >
             </div>
           </li>
@@ -200,14 +201,15 @@
             <span class="num">4</span>
             <div>
               <strong
-                >New Chat button
-                <span class="badge badge-blue">no double creation</span></strong
+                >Remembered browser history
+                <span class="badge badge-blue">explicit opt-in</span></strong
               >
               <small
-                >Click "New Chat" in the widget header. The old conversation
-                should clear and a new empty one start. Open Network tab — only
-                ONE POST to <code>/conversations</code> should fire (not
-                two).</small
+                >Leave the remember checkbox unchecked and confirm no resume
+                credential is stored. Then opt in, send a message, expire or
+                remove the one-hour access token, and reload. The same inbox
+                should return through a rotated per-enterprise resume
+                token.</small
               >
             </div>
           </li>
@@ -229,16 +231,16 @@
             <span class="num">6</span>
             <div>
               <strong
-                >Employee handoff flow
+                >Persistent human handoff
                 <span class="badge badge-amber"
                   >requires admin panel</span
                 ></strong
               >
               <small
-                >Send a message the bot can't answer (e.g. "I want a refund").
-                Accept the handoff modal. Go to the admin panel → Tickets, open
-                the conversation, assign yourself, and send a reply. The reply
-                should appear in the widget in real time via WebSocket.</small
+                >Use <code>Talk to a human</code> from the inbox and from an
+                active chat. Confirm the prompt, then go to the admin panel →
+                Tickets, assign yourself, and send a reply. The reply should
+                appear in the widget in real time via WebSocket.</small
               >
             </div>
           </li>

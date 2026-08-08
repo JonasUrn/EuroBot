@@ -1,10 +1,18 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException
 
-from app.api.auth.models import TokenPayload, TokenResponse
+from app.api.auth.browser_session_repository import BrowserSessionRepository
+from app.api.auth.models import (
+    BrowserSessionResponse,
+    BrowserSessionResumeResponse,
+    TokenPayload,
+    TokenResponse,
+)
 from app.api.enterprise.models import EnterpriseCreate
 from app.api.enterprise.service import EnterpriseService
 from app.api.infrastructure.email_invites.service import EmailInviteService
@@ -21,11 +29,15 @@ class AuthService:
         enterprise_service: Annotated[EnterpriseService, Depends()],
         signup_code_service: Annotated[SignupCodeService, Depends()],
         email_invite_service: Annotated[EmailInviteService, Depends()] = None,
+        browser_session_repository: Annotated[
+            BrowserSessionRepository, Depends()
+        ] = None,
     ):
         self.user_service = user_service
         self.enterprise_service = enterprise_service
         self.signup_code_service = signup_code_service
         self.email_invite_service = email_invite_service
+        self.browser_session_repository = browser_session_repository
         self._secret_key = config["jwt_secret_key"]
         self._algorithm = config["jwt_algorithm"]
         self._expiration_minutes = config["jwt_expiration_minutes"]
@@ -200,6 +212,87 @@ class AuthService:
         user = await self.user_service.create(user_data)
         token = self.create_access_token(user)
         return TokenResponse(access_token=token)
+
+    @staticmethod
+    def _hash_browser_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def _new_browser_token(self) -> tuple[str, str]:
+        raw_token = secrets.token_urlsafe(32)
+        return raw_token, self._hash_browser_token(raw_token)
+
+    def _browser_session_expiry(self) -> datetime:
+        return datetime.now(UTC) + timedelta(days=config["widget_browser_session_days"])
+
+    async def create_browser_session(
+        self, user: UserResponse
+    ) -> BrowserSessionResponse:
+        if user.role != UserRole.ANONYMOUS or not user.enterprise_id:
+            raise HTTPException(status_code=403, detail="Anonymous user required")
+        if not self.browser_session_repository:
+            raise HTTPException(status_code=503, detail="Browser history unavailable")
+
+        raw_token, token_hash = self._new_browser_token()
+        now = datetime.now(UTC)
+        expires_at = self._browser_session_expiry()
+        await self.browser_session_repository.create_session(
+            {
+                "token_hash": token_hash,
+                "user_id": user.id,
+                "enterprise_id": user.enterprise_id,
+                "consent_given_at": now,
+                "policy_version": config["privacy_policy_version"],
+                "created_at": now,
+                "last_used_at": now,
+                "expires_at": expires_at,
+                "revoked_at": None,
+            }
+        )
+        return BrowserSessionResponse(browser_token=raw_token, expires_at=expires_at)
+
+    async def resume_browser_session(
+        self, enterprise_id: str, browser_token: str
+    ) -> BrowserSessionResumeResponse:
+        if not self.browser_session_repository:
+            raise HTTPException(status_code=503, detail="Browser history unavailable")
+
+        replacement_token, replacement_hash = self._new_browser_token()
+        expires_at = self._browser_session_expiry()
+        session = await self.browser_session_repository.consume_and_rotate(
+            token_hash=self._hash_browser_token(browser_token),
+            enterprise_id=enterprise_id,
+            replacement_hash=replacement_hash,
+            expires_at=expires_at,
+        )
+        if not session:
+            raise HTTPException(status_code=401, detail="Invalid browser session")
+
+        user = await self.user_service.get_by_id(session["user_id"])
+        if (
+            not user
+            or user.role != UserRole.ANONYMOUS
+            or user.enterprise_id != enterprise_id
+        ):
+            raise HTTPException(status_code=401, detail="Invalid browser session")
+
+        return BrowserSessionResumeResponse(
+            access_token=self.create_access_token(user),
+            browser_token=replacement_token,
+            expires_at=expires_at,
+        )
+
+    async def revoke_browser_session(
+        self, user: UserResponse, browser_token: str
+    ) -> None:
+        if user.role != UserRole.ANONYMOUS or not user.enterprise_id:
+            raise HTTPException(status_code=403, detail="Anonymous user required")
+        if not self.browser_session_repository:
+            raise HTTPException(status_code=503, detail="Browser history unavailable")
+        await self.browser_session_repository.revoke(
+            token_hash=self._hash_browser_token(browser_token),
+            user_id=user.id,
+            enterprise_id=user.enterprise_id,
+        )
 
     async def accept_invite(
         self, token: str, password: str, privacy_accepted: bool = False

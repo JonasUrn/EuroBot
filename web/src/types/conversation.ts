@@ -18,6 +18,8 @@ export interface Conversation {
   creator_email?: string;
   assigned_employee_id?: string | null;
   assigned_employee_email?: string | null;
+  last_message_preview?: string | null;
+  last_message_at?: string | null;
 }
 
 export interface ConversationUpdateRequest {

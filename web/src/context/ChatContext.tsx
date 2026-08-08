@@ -45,6 +45,7 @@ interface ChatContextValue {
   showHandoffModal: boolean;
   acceptHandoff: () => Promise<void>;
   rejectHandoff: () => void;
+  requestHuman: (conversationId: string) => Promise<void>;
 
   refreshActiveConversation: () => Promise<void>;
 }
@@ -178,11 +179,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [deleteConv, activeConversationId]
   );
 
+  const requestHuman = useCallback(
+    async (conversationId: string) => {
+      await conversationsApi.open(conversationId);
+      await refreshConversation(conversationId);
+    },
+    [refreshConversation]
+  );
+
   const acceptHandoff = useCallback(async () => {
     if (!activeConversationId) return;
     try {
-      await conversationsApi.open(activeConversationId);
-      await refreshConversation(activeConversationId);
+      await requestHuman(activeConversationId);
     } finally {
       setHandoffProposals((prev) => {
         const next = { ...prev };
@@ -190,7 +198,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return next;
       });
     }
-  }, [activeConversationId, refreshConversation]);
+  }, [activeConversationId, requestHuman]);
 
   const rejectHandoff = useCallback(() => {
     if (!activeConversationId) return;
@@ -275,6 +283,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           activeConversationId in handoffProposals,
         acceptHandoff,
         rejectHandoff,
+        requestHuman,
         refreshActiveConversation,
       }}
     >

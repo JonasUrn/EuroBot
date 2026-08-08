@@ -95,22 +95,22 @@ Message: {message}
 Title:"""
 
     GREETING_MESSAGES: list[str] = [
-        "Hello! How can I help you today?",
-        "Hi there! What can I assist you with?",
-        "Welcome! How may I help you?",
-        "Hello! I'm here to help. What do you need?",
-        "Hi! How can I assist you today?",
-        "Welcome! What can I help you with?",
-        "Hello! What questions do you have for me?",
-        "Hi there! I'm ready to help. What do you need?",
+        "Hello! I'm an AI assistant. How can I help you today?",
+        "Hi there! I'm an AI assistant. What can I help you with?",
+        "Welcome! You're talking to an AI assistant. How may I help?",
+        "Hello! I'm an AI assistant here to help. What do you need?",
+        "Hi! I'm an AI assistant. How can I assist you today?",
+        "Welcome! I'm an AI assistant. What can I help you with?",
+        "Hello! I'm an AI assistant. What questions do you have for me?",
+        "Hi there! I'm an AI assistant and ready to help. What do you need?",
     ]
 
     GREETING_MESSAGES_BY_LANGUAGE: dict[str, list[str]] = {
         "english": GREETING_MESSAGES,
         "lithuanian": [
-            "Sveiki! Kuo galiu jums padėti šiandien?",
-            "Labas! Kuo galiu padėti?",
-            "Sveiki atvykę! Kaip galiu jums padėti?",
-            "Sveiki! Esu pasiruošęs padėti. Ko jums reikia?",
+            "Sveiki! Esu dirbtinio intelekto (DI) asistentas. Kuo galiu jums padėti šiandien?",
+            "Labas! Esu dirbtinio intelekto (DI) asistentas. Kuo galiu padėti?",
+            "Sveiki atvykę! Bendraujate su dirbtinio intelekto (DI) asistentu. Kaip galiu jums padėti?",
+            "Sveiki! Esu dirbtinio intelekto (DI) asistentas ir esu pasiruošęs padėti. Ko jums reikia?",
         ],
     }

@@ -46,7 +46,7 @@ class TestOrgSettingsPublicRouter:
         assert_that(response.status_code, equal_to(200))
 
     @pytest.mark.asyncio
-    async def test_given_public_response_then_only_contains_enterprise_id_and_title(
+    async def test_given_public_response_then_contains_widget_safe_fields(
         self, test_client, test_db
     ):
         await _seed_settings(test_db, "ent_pub_fields", title="Fields Org")
@@ -56,7 +56,11 @@ class TestOrgSettingsPublicRouter:
         assert_that(response.status_code, equal_to(200))
         items = [i for i in response.json() if i["enterprise_id"] == "ent_pub_fields"]
         assert_that(items, has_length(1))
-        assert_that(set(items[0].keys()), equal_to({"enterprise_id", "title", "logo"}))
+        assert_that(
+            set(items[0].keys()),
+            equal_to({"enterprise_id", "title", "logo", "default_language"}),
+        )
+        assert_that(items[0]["default_language"], equal_to("english"))
 
 
 class TestOrgSettingsRouter:

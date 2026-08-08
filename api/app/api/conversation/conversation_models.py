@@ -52,8 +52,13 @@ class ConversationResponse(BaseModel):
     last_user_message_at: datetime | None = None
 
 
+class ConversationSummaryResponse(ConversationResponse):
+    last_message_preview: str | None = None
+    last_message_at: datetime | None = None
+
+
 class ConversationListResponse(BaseModel):
-    conversations: list[ConversationResponse]
+    conversations: list[ConversationSummaryResponse]
     total: int
     page: int
     page_size: int

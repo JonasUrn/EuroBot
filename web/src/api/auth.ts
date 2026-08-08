@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import type {
   AuthResponse,
+  BrowserSessionResponse,
+  BrowserSessionResumeResponse,
   CustomerRegisterRequest,
   ForgotPasswordRequest,
   LoginRequest,
@@ -63,5 +65,24 @@ export const authApi = {
       body: JSON.stringify({ enterprise_id }),
       skipAuth: true,
       skipRedirectOn401: true,
+    }),
+
+  createBrowserSession: () =>
+    apiClient<BrowserSessionResponse>('/auth/anonymous/browser-session', {
+      method: 'POST',
+    }),
+
+  resumeBrowserSession: (enterprise_id: string, browser_token: string) =>
+    apiClient<BrowserSessionResumeResponse>('/auth/anonymous/resume', {
+      method: 'POST',
+      body: JSON.stringify({ enterprise_id, browser_token }),
+      skipAuth: true,
+      skipRedirectOn401: true,
+    }),
+
+  revokeBrowserSession: (browser_token: string) =>
+    apiClient<void>('/auth/anonymous/browser-session', {
+      method: 'DELETE',
+      body: JSON.stringify({ browser_token }),
     }),
 };
