@@ -34,6 +34,7 @@ class TestAuthService:
         mock_user_service: MagicMock = None,
         mock_enterprise_service: MagicMock = None,
         mock_signup_code_service: MagicMock = None,
+        mock_browser_session_repository: MagicMock = None,
     ) -> AuthService:
         if mock_user_service is None:
             mock_user_service = MagicMock()
@@ -42,7 +43,10 @@ class TestAuthService:
         if mock_signup_code_service is None:
             mock_signup_code_service = self._default_signup_code_service()
         return AuthService(
-            mock_user_service, mock_enterprise_service, mock_signup_code_service
+            mock_user_service,
+            mock_enterprise_service,
+            mock_signup_code_service,
+            browser_session_repository=mock_browser_session_repository,
         )
 
     @staticmethod
@@ -388,6 +392,81 @@ class TestAuthService:
 
         assert_that(exc_info.value.status_code, equal_to(404))
         assert_that(exc_info.value.detail, equal_to("Enterprise not found"))
+
+    @pytest.mark.asyncio
+    async def test_given_anonymous_user_when_remembering_then_stores_hash_and_consent(
+        self,
+    ):
+        browser_repo = MagicMock()
+        browser_repo.create_session = AsyncMock(return_value={})
+        service = self._create_service(mock_browser_session_repository=browser_repo)
+        user = self._create_mock_user(
+            user_id="anon_1",
+            email=None,
+            role=UserRole.ANONYMOUS,
+            enterprise_id="ent_1",
+        )
+
+        result = await service.create_browser_session(user)
+
+        payload = browser_repo.create_session.await_args.args[0]
+        assert_that(payload.get("browser_token"), none())
+        assert_that(payload["user_id"], equal_to("anon_1"))
+        assert_that(payload["enterprise_id"], equal_to("ent_1"))
+        assert_that(
+            payload["policy_version"], equal_to(config["privacy_policy_version"])
+        )
+        assert_that(
+            payload["token_hash"],
+            equal_to(service._hash_browser_token(result.browser_token)),
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_valid_browser_token_when_resuming_then_rotates_and_returns_jwt(
+        self,
+    ):
+        browser_repo = MagicMock()
+        browser_repo.consume_and_rotate = AsyncMock(
+            return_value={"user_id": "anon_1", "enterprise_id": "ent_1"}
+        )
+        user_service = MagicMock()
+        user_service.get_by_id = AsyncMock(
+            return_value=self._create_mock_user(
+                user_id="anon_1",
+                email=None,
+                role=UserRole.ANONYMOUS,
+                enterprise_id="ent_1",
+            )
+        )
+        service = self._create_service(
+            mock_user_service=user_service,
+            mock_browser_session_repository=browser_repo,
+        )
+
+        result = await service.resume_browser_session("ent_1", "a" * 43)
+
+        assert_that(result.access_token, is_not(none()))
+        assert_that(result.browser_token == "a" * 43, equal_to(False))
+        kwargs = browser_repo.consume_and_rotate.await_args.kwargs
+        assert_that(
+            kwargs["token_hash"],
+            equal_to(service._hash_browser_token("a" * 43)),
+        )
+        assert_that(
+            kwargs["replacement_hash"],
+            equal_to(service._hash_browser_token(result.browser_token)),
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_invalid_browser_token_when_resuming_then_raises_401(self):
+        browser_repo = MagicMock()
+        browser_repo.consume_and_rotate = AsyncMock(return_value=None)
+        service = self._create_service(mock_browser_session_repository=browser_repo)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await service.resume_browser_session("ent_1", "a" * 43)
+
+        assert_that(exc_info.value.status_code, equal_to(401))
 
     @pytest.mark.asyncio
     async def test_given_user_creation_fails_when_register_then_raises_500(self):

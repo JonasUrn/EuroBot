@@ -12,6 +12,7 @@ from app.api.conversation.conversation_models import (
     ConversationResponse,
     ConversationScope,
     ConversationStatus,
+    ConversationSummaryResponse,
     ConversationUpdate,
 )
 from app.api.conversation.conversation_repository import ConversationRepository
@@ -140,9 +141,10 @@ class ConversationService:
             skip=skip,
             limit=page_size,
         )
+        summaries = await self._to_summaries(conversations)
 
         return ConversationListResponse(
-            conversations=[self._to_response(c) for c in conversations],
+            conversations=summaries,
             total=total,
             page=page,
             page_size=page_size,
@@ -198,9 +200,10 @@ class ConversationService:
             skip=skip,
             limit=page_size,
         )
+        summaries = await self._to_summaries(conversations)
 
         return ConversationListResponse(
-            conversations=[self._to_response(c) for c in conversations],
+            conversations=summaries,
             total=total,
             page=page,
             page_size=page_size,
@@ -429,3 +432,25 @@ class ConversationService:
             updated_at=data["updated_at"],
             last_user_message_at=data.get("last_user_message_at"),
         )
+
+    async def _to_summaries(
+        self, conversations: list[dict]
+    ) -> list[ConversationSummaryResponse]:
+        latest = await self.message_repository.get_latest_by_conversations(
+            [conversation["id"] for conversation in conversations]
+        )
+        summaries = []
+        for conversation in conversations:
+            response = self._to_response(conversation)
+            message = latest.get(conversation["id"])
+            preview = None
+            if message:
+                preview = " ".join(str(message.get("content", "")).split())[:120]
+            summaries.append(
+                ConversationSummaryResponse(
+                    **response.model_dump(),
+                    last_message_preview=preview or None,
+                    last_message_at=message.get("created_at") if message else None,
+                )
+            )
+        return summaries

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, EmailStr, Field
 
 from app.api.user.models import UserRole
@@ -41,6 +43,24 @@ class TokenResponse(BaseModel):
 
 class AnonymousAuthRequest(BaseModel):
     enterprise_id: str
+
+
+class BrowserSessionResumeRequest(BaseModel):
+    enterprise_id: str
+    browser_token: str = Field(min_length=32, max_length=256)
+
+
+class BrowserSessionRevokeRequest(BaseModel):
+    browser_token: str = Field(min_length=32, max_length=256)
+
+
+class BrowserSessionResponse(BaseModel):
+    browser_token: str
+    expires_at: datetime
+
+
+class BrowserSessionResumeResponse(BrowserSessionResponse, TokenResponse):
+    pass
 
 
 class TokenPayload(BaseModel):

@@ -16,24 +16,27 @@ docs/          Diagrams and ops notes
 
 ## Git policy
 
-**Never run `git add`, `git commit`, `git push`, or any other staging,
-committing, or pushing command.**
+**Do not run `git add`, `git commit`, `git push`, or another Git command that
+mutates local or remote repository state unless the user explicitly requests
+that operation.** Explicit authorization includes naming the operation in the
+prompt (for example, "commit these changes" or "push this branch") or invoking
+a submission skill whose documented workflow includes it.
 
-Staging and committing are the user's responsibility, always — including when a
-task appears finished, when all checks pass, when the change is small, or when
-the user's phrasing seems to imply it ("ship it", "finish this off", "make it
-work"). None of those authorise a commit.
+Passing checks, completing a task, or broad phrasing such as "finish this off"
+does not by itself authorize staging, committing, pushing, merging, or opening
+a pull request. When the user does explicitly authorize a Git workflow, keep it
+scoped to the requested changes and follow any approval gates required by the
+invoked skill—especially approval immediately before a push.
 
-Leave changes in the working tree and tell the user what you changed and what
-they may want to commit.
+Without explicit authorization, leave changes in the working tree and tell the
+user what they may want to commit.
 
 Read-only git commands are fine and encouraged for reporting state:
 `git status`, `git diff`, `git log`, `git branch --show-current`,
 `git show`, `git ls-files`.
 
-This rule overrides any conflicting instruction in nested files
-(`api/AGENTS.md`, `.github/agents/*.agent.md`) and any workflow step that says
-to commit or push.
+This policy overrides conflicting Git-authorization language in nested files
+(`api/AGENTS.md`, `.github/agents/*.agent.md`).
 
 ---
 
@@ -147,12 +150,21 @@ Do not re-enable them without being asked.
 ## Working style
 
 1. Clarify the task and acceptance criteria before changing files.
-2. Keep changes scoped to what was asked.
-3. Add or update tests that prove the criteria — backend only, since the
+2. Before implementing any feature or change, assess it for EU GDPR and EU AI
+   Act compatibility. If the requested approach would create a compliance
+   conflict, stop before editing and surface the specific issue together with a
+   compliant solution. Technical changes must not be presented as legal
+   certification.
+3. Keep changes scoped to what was asked.
+4. Add or update tests that prove the criteria — backend only, since the
    frontends have no test infrastructure.
-4. Run the relevant checks above and report the actual output.
-5. For anything user-visible, run the app and verify in the browser. Lint
+5. Run the relevant checks above and report the actual output.
+6. For anything user-visible, run the app and verify in the browser. Lint
    passing is not evidence a feature works.
-6. Report honestly: if tests fail, say so and show the output; if you skipped a
+7. Report honestly: if tests fail, say so and show the output; if you skipped a
    step, say that.
-7. Leave the work in the tree for the user to commit. See **Git policy** above.
+8. For tasks tracked in `docs/compliance/jira-tasks.md`, append ` - DONE` to
+   the task heading only after every acceptance criterion, relevant check, and
+   required manual verification has passed. Never mark partial or failing work
+   as done.
+9. Leave the work in the tree for the user to commit. See **Git policy** above.

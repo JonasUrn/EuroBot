@@ -54,9 +54,7 @@ VALUES = {
     "chunk_overlap": int(os.getenv("CHUNK_OVERLAP", "150")),
     "embedding_provider": os.getenv("EMBEDDING_PROVIDER", "openai"),
     "embedding_model": os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
-    "embedding_api_key": os.getenv(
-        "EMBEDDING_API_KEY", os.getenv("MODEL_API_KEY", "")
-    ),
+    "embedding_api_key": os.getenv("EMBEDDING_API_KEY", os.getenv("MODEL_API_KEY", "")),
     "mongodb_vector_uri": os.getenv("MONGODB_VECTOR_URI", ""),
     "chroma_host": os.getenv("CHROMA_HOST", "127.0.0.1"),
     "chroma_port": int(os.getenv("CHROMA_PORT", "8000")),
@@ -94,6 +92,7 @@ VALUES = {
     "jwt_anonymous_expiration_minutes": int(
         os.getenv("JWT_ANONYMOUS_EXPIRATION_MINUTES", "60")
     ),
+    "widget_browser_session_days": int(os.getenv("WIDGET_BROWSER_SESSION_DAYS", "30")),
     "fernet_key": os.getenv("FERNET_KEY", ""),
     "privacy_policy_version": os.getenv("PRIVACY_POLICY_VERSION", "2026-04-11"),
     "max_active_companies": int(os.getenv("MAX_ACTIVE_COMPANIES", "5")),

@@ -12,17 +12,18 @@
 
 ## Git policy
 
-**Never run `git add`, `git commit`, or `git push`.**
+**Do not run `git add`, `git commit`, `git push`, or another mutating Git
+command unless the user explicitly requests it in the prompt or invokes a
+submission skill whose workflow includes it.** Passing checks or completing the
+task is not authorization. When authorized, keep the operation scoped to the
+requested changes and obey any additional approval gate in the invoked skill.
 
-Staging and committing are the user's responsibility, always — including when
-all checks pass and the task looks complete. Leave changes in the working tree
-and tell the user what you changed.
+Without explicit authorization, leave changes in the working tree and tell the
+user what they may want to commit.
 
 Read-only git commands (`git status`, `git diff`, `git log`) are fine.
 
-*(A previous version of this file said "Commit and push matching branches in the
-touched repository or repositories only after all required checks pass". That
-instruction is withdrawn. Passing checks do not authorise a commit.)*
+The root `AGENTS.md` Git policy is authoritative if another instruction differs.
 
 ## Running the backend
 

@@ -38,6 +38,9 @@ class OrgSettingsService:
                 enterprise_id=r["enterprise_id"],
                 title=r["title"],
                 logo=r.get("logo"),
+                default_language=DefaultLanguage(
+                    r.get("default_language", DefaultLanguage.ENGLISH.value)
+                ),
             )
             for r in results
         ]
@@ -248,6 +251,7 @@ class OrgSettingsService:
             raise HTTPException(
                 status_code=404, detail="Organization settings not found"
             )
+
     def _plan_type(self, data: dict) -> PlanType:
         return PlanType(data.get("plan_type", PlanType.TRIAL.value))
 

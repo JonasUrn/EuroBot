@@ -16,6 +16,8 @@ export interface OrgSettings {
 export interface OrgSettingsPublic {
   enterprise_id: string;
   title: string;
+  logo?: string | null;
+  default_language: 'english' | 'lithuanian';
 }
 
 export interface UsageSummary {
