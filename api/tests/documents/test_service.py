@@ -18,6 +18,7 @@ from hamcrest import (
 
 from app.api.documents.service import DocumentService
 from app.api.enterprise_settings.models import PlanType
+from tests.audit.steps import mock_audit_service
 
 
 def _make_org_settings_service() -> MagicMock:
@@ -50,6 +51,7 @@ def _make_document_service(
         mock_chunk_repo,
         mock_vector_store,
         _make_org_settings_service(),
+        mock_audit_service(),
     )
 
 

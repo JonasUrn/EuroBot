@@ -68,6 +68,18 @@ VALUES = {
         "DATABASE_NAME",
         "cs_support_bot_test" if ENVIRONMENT == "test" else "cs_support_bot",
     ),
+    # The audit log lives in its own database so a production Mongo/Atlas user
+    # can be granted insert+find on it and nothing else, while the main app user
+    # has no grant on it at all. Same cluster, separate credential. Falls back to
+    # the app connection string in dev, where Mongo runs without auth.
+    "mongodb_audit_uri": os.getenv("MONGODB_AUDIT_URI", "")
+    or os.getenv("MONGODB_URI", "mongodb://localhost:27017"),
+    "audit_database_name": os.getenv(
+        "AUDIT_DATABASE_NAME",
+        "cs_support_bot_audit_test"
+        if ENVIRONMENT == "test"
+        else "cs_support_bot_audit",
+    ),
     "mongodb_vector_database_name": os.getenv(
         "MONGODB_VECTOR_DATABASE_NAME", "cs_support_bot_vector"
     ),
@@ -95,6 +107,20 @@ VALUES = {
     "widget_browser_session_days": int(os.getenv("WIDGET_BROWSER_SESSION_DAYS", "30")),
     "fernet_key": os.getenv("FERNET_KEY", ""),
     "privacy_policy_version": os.getenv("PRIVACY_POLICY_VERSION", "2026-04-11"),
+    # GDPR Art. 5(1)(e) retention windows, enforced by Mongo TTL indexes created
+    # at startup (app/api/infrastructure/indexes.py). Conversations must outlive
+    # messages, otherwise a conversation expires while its messages remain.
+    "retention_messages_days": int(os.getenv("RETENTION_MESSAGES_DAYS", "90")),
+    "retention_conversations_days": int(
+        os.getenv("RETENTION_CONVERSATIONS_DAYS", "100")
+    ),
+    "retention_notifications_days": int(
+        os.getenv("RETENTION_NOTIFICATIONS_DAYS", "30")
+    ),
+    "retention_auth_tokens_days": int(os.getenv("RETENTION_AUTH_TOKENS_DAYS", "7")),
+    "retention_pii_token_map_hours": int(
+        os.getenv("RETENTION_PII_TOKEN_MAP_HOURS", "24")
+    ),
     "max_active_companies": int(os.getenv("MAX_ACTIVE_COMPANIES", "5")),
     "contact_email": os.getenv("CONTACT_EMAIL", "support@flowabot.com"),
     "rate_limit_public_max_requests": int(
@@ -152,6 +178,18 @@ config = Config()
 
 
 def validate_startup_config() -> None:
+    # Checked in every environment, tests included: a conversation that expires
+    # before its messages leaves orphaned message documents behind, which would
+    # defeat the retention guarantee rather than merely weaken it.
+    messages_days = config["retention_messages_days"]
+    conversations_days = config["retention_conversations_days"]
+    if conversations_days <= messages_days:
+        raise ValueError(
+            f"RETENTION_CONVERSATIONS_DAYS ({conversations_days}) must be greater "
+            f"than RETENTION_MESSAGES_DAYS ({messages_days}), otherwise "
+            "conversations expire before their messages and leave orphans."
+        )
+
     if config["environment"] == "test":
         return
     jwt_secret_key = config["jwt_secret_key"]

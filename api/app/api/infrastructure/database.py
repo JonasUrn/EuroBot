@@ -28,8 +28,46 @@ class Database:
         return cls.db
 
 
+class AuditDatabase:
+    """
+    Separate connection for the append-only audit log.
+
+    The audit log lives in its own database inside the same cluster so that a
+    production Mongo/Atlas deployment can grant this connection's user `insert`
+    and `find` on `audit_log` and nothing else, while the main application user
+    has no grant on the audit database at all. That is what makes the log
+    append-only in a way application code cannot bypass. In dev both URIs point
+    at the same auth-less Mongo and the separation is app-layer only.
+
+    See docs/ops/audit-log-mongo-roles.md.
+    """
+
+    client: AsyncIOMotorClient = None
+    db: AsyncIOMotorDatabase = None
+
+    @classmethod
+    def connect(cls):
+        cls.client = AsyncIOMotorClient(config["mongodb_audit_uri"])
+        cls.db = cls.client[config["audit_database_name"]]
+
+    @classmethod
+    def disconnect(cls):
+        if cls.client:
+            cls.client.close()
+
+    @classmethod
+    def get_db(cls) -> AsyncIOMotorDatabase:
+        if cls.db is None:
+            cls.connect()
+        return cls.db
+
+
 def get_database() -> AsyncIOMotorDatabase:
     return Database.get_db()
+
+
+def get_audit_database() -> AsyncIOMotorDatabase:
+    return AuditDatabase.get_db()
 
 
 class BaseRepository:

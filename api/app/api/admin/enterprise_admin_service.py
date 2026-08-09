@@ -10,6 +10,12 @@ from app.api.admin.models import (
     EnterpriseDetail,
     EnterpriseSummary,
 )
+from app.api.audit.models import (
+    AuditAction,
+    AuditActorType,
+    AuditResourceType,
+)
+from app.api.audit.service import AuditService
 from app.api.auth.browser_session_repository import BrowserSessionRepository
 from app.api.conversation.chat_message_repository import ChatMessageRepository
 from app.api.conversation.conversation_repository import ConversationRepository
@@ -42,7 +48,9 @@ class EnterpriseAdminService:
         auth_token_repo: Annotated[AuthTokenRepository, Depends()],
         browser_session_repo: Annotated[BrowserSessionRepository, Depends()],
         vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
+        audit: Annotated[AuditService, Depends()],
     ):
+        self.audit = audit
         self.enterprise_repo = enterprise_repo
         self.user_repo = user_repo
         self.org_settings_repo = org_settings_repo
@@ -71,7 +79,9 @@ class EnterpriseAdminService:
             privacy_version=doc.get("privacy_version"),
         )
 
-    async def cascade_delete(self, enterprise_id: str) -> CascadeDeleteResponse:
+    async def cascade_delete(
+        self, enterprise_id: str, actor_id: str | None = None
+    ) -> CascadeDeleteResponse:
         try:
             ObjectId(enterprise_id)
         except InvalidId as e:
@@ -207,7 +217,44 @@ class EnterpriseAdminService:
             )
             deleted["chat_messages"] += sweep.deleted_count
 
+        await self._record_cascade_tombstones(enterprise_id, actor_id, deleted)
+
         return CascadeDeleteResponse(enterprise_id=enterprise_id, deleted=deleted)
+
+    async def _record_cascade_tombstones(
+        self, enterprise_id: str, actor_id: str | None, deleted: dict[str, int]
+    ) -> None:
+        """
+        One tombstone per purged collection plus a summary, all content-free.
+
+        Not `record_safe`: every one of these describes data that no longer
+        exists, so a cascade delete that leaves no trail must surface as a failed
+        request. The tenant's audit chain outlives the tenant by design -- it is
+        the only remaining evidence the erasure happened.
+        """
+        for collection_name, count in deleted.items():
+            # Operational counters, not collections; they belong in the summary.
+            if collection_name in ("websockets_closed", "vector_store_failures"):
+                continue
+            await self.audit.record(
+                action=AuditAction.ENTERPRISE_CASCADE_DELETE,
+                resource_type=AuditResourceType.COLLECTION,
+                actor_id=actor_id,
+                actor_type=AuditActorType.PLATFORM_ADMIN,
+                resource_id=collection_name,
+                enterprise_id=enterprise_id,
+                records_purged={collection_name: count},
+            )
+
+        await self.audit.record(
+            action=AuditAction.ENTERPRISE_CASCADE_DELETE,
+            resource_type=AuditResourceType.ENTERPRISE,
+            actor_id=actor_id,
+            actor_type=AuditActorType.PLATFORM_ADMIN,
+            resource_id=enterprise_id,
+            enterprise_id=enterprise_id,
+            records_purged=dict(deleted),
+        )
 
     async def _get_enterprise_or_404(self, enterprise_id: str) -> dict:
         doc = await self.enterprise_repo.get_by_id(enterprise_id)

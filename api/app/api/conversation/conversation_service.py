@@ -5,6 +5,12 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditActorType,
+    AuditResourceType,
+)
+from app.api.audit.service import AuditService
 from app.api.conversation.chat_message_repository import ChatMessageRepository
 from app.api.conversation.conversation_models import (
     ConversationListResponse,
@@ -44,12 +50,14 @@ class ConversationService:
         user_service: Annotated[UserService, Depends()],
         notification_service: Annotated[NotificationService, Depends()],
         org_settings_service: Annotated[OrgSettingsService, Depends()],
+        audit: Annotated[AuditService, Depends()],
     ):
         self.repository = repository
         self.message_repository = message_repository
         self.user_service = user_service
         self.notification_service = notification_service
         self.org_settings_service = org_settings_service
+        self.audit = audit
 
     async def create(
         self,
@@ -89,7 +97,9 @@ class ConversationService:
                     }
                 )
             except Exception as e:
-                logger.warning("Failed to save greeting message: %s", e)
+                # Type only: a Mongo write error echoes the rejected document,
+                # which is the greeting message record.
+                logger.warning("Failed to save greeting message: %s", type(e).__name__)
 
         conversation_response = self._to_response(result)
         await enterprise_events_manager.broadcast(
@@ -109,7 +119,9 @@ class ConversationService:
             )
             language = settings.default_language
         except Exception as e:
-            logger.warning("Failed to load default language for greeting: %s", e)
+            logger.warning(
+                "Failed to load default language for greeting: %s", type(e).__name__
+            )
 
         messages = LangChainConfig.GREETING_MESSAGES_BY_LANGUAGE.get(
             language.value, LangChainConfig.GREETING_MESSAGES
@@ -166,9 +178,30 @@ class ConversationService:
             return self._to_response(result)
         return None
 
-    async def delete(self, conversation_id: str) -> bool:
-        await self.message_repository.delete_by_conversation(conversation_id)
-        return await self.repository.delete(conversation_id)
+    async def delete(self, conversation_id: str, actor_id: str | None = None) -> bool:
+        # Read the conversation before the purge: after it, there is nothing
+        # left to attribute the tombstone to.
+        conversation = await self.repository.get_by_id(conversation_id)
+        messages_purged = await self.message_repository.delete_by_conversation(
+            conversation_id
+        )
+        deleted = await self.repository.delete(conversation_id)
+
+        # Tombstone. Deliberately not `record_safe`: the messages are already
+        # gone, so a purge that leaves no record must fail the request.
+        await self.audit.record(
+            action=AuditAction.CONVERSATION_DELETE,
+            resource_type=AuditResourceType.CONVERSATION,
+            actor_id=actor_id,
+            actor_type=AuditActorType.USER,
+            resource_id=conversation_id,
+            enterprise_id=(conversation or {}).get("enterprise_id"),
+            records_purged={
+                "conversations": 1 if deleted else 0,
+                "chat_messages": messages_purged,
+            },
+        )
+        return deleted
 
     async def list_org_conversations(
         self,

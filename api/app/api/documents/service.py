@@ -10,6 +10,13 @@ from langchain_core.documents import Document as LangChainDocument
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditActorType,
+    AuditResourceType,
+    AuditStatus,
+)
+from app.api.audit.service import AuditService
 from app.api.documents.chunk_repository import DocumentChunkRepository
 from app.api.documents.models import (
     DocumentExcerptResponse,
@@ -43,11 +50,13 @@ class DocumentService:
         chunk_repository: Annotated[DocumentChunkRepository, Depends()],
         vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
         org_settings_service: Annotated[OrgSettingsService, Depends()],
+        audit: Annotated[AuditService, Depends()],
     ):
         self.repository = repository
         self.chunk_repository = chunk_repository
         self.vector_store = vector_store
         self.org_settings_service = org_settings_service
+        self.audit = audit
 
     async def upload(
         self,
@@ -126,16 +135,33 @@ class DocumentService:
             await self.repository.delete(result["id"])
             await self.chunk_repository.delete_by_document_id(result["id"])
             await self._delete_from_vector_store(result["id"])
+            await self._audit_document(
+                AuditAction.DOCUMENT_UPLOAD,
+                result["id"],
+                enterprise_id,
+                user_id,
+                status=AuditStatus.FAILURE,
+            )
             raise
         except Exception as e:
             # Rollback: delete the document, chunks, and vector store entries if any step fails
             await self.repository.delete(result["id"])
             await self.chunk_repository.delete_by_document_id(result["id"])
             await self._delete_from_vector_store(result["id"])
+            await self._audit_document(
+                AuditAction.DOCUMENT_UPLOAD,
+                result["id"],
+                enterprise_id,
+                user_id,
+                status=AuditStatus.FAILURE,
+            )
             raise HTTPException(
                 status_code=500, detail=f"Failed to create document chunks: {str(e)}"
             ) from e
 
+        await self._audit_document(
+            AuditAction.DOCUMENT_UPLOAD, result["id"], enterprise_id, user_id
+        )
         return self._to_upload_response(result)
 
     async def get_by_id(self, document_id: str) -> DocumentViewResponse | None:
@@ -186,12 +212,12 @@ class DocumentService:
             has_more=(skip + len(documents)) < total,
         )
 
-    async def delete(self, document_id: str) -> bool:
+    async def delete(self, document_id: str, actor_id: str | None = None) -> bool:
         document = await self.repository.get_by_id(document_id)
         if not document:
             return False
 
-        await self.chunk_repository.delete_by_document_id(document_id)
+        chunks_purged = await self.chunk_repository.delete_by_document_id(document_id)
         await self._delete_from_vector_store(document_id)
 
         deleted = await self.repository.delete(document_id)
@@ -202,6 +228,21 @@ class DocumentService:
             )
         await self.org_settings_service.add_storage_usage(
             document["enterprise_id"], -int(document.get("file_size", 0))
+        )
+        # Tombstone. Not `record_safe`: the data is already gone at this point,
+        # so a purge that leaves no record must surface as a failed request
+        # rather than a silent success.
+        await self.audit.record(
+            action=AuditAction.DOCUMENT_DELETE,
+            resource_type=AuditResourceType.DOCUMENT,
+            actor_id=actor_id,
+            actor_type=AuditActorType.USER,
+            resource_id=document_id,
+            enterprise_id=document["enterprise_id"],
+            records_purged={
+                "documents": 1,
+                "document_chunks": chunks_purged,
+            },
         )
         return True
 
@@ -280,7 +321,34 @@ class DocumentService:
             enterprise_id, embedding_cost=embedding_cost
         )
         await self.org_settings_service.add_storage_usage(enterprise_id, storage_delta)
+        await self._audit_document(
+            AuditAction.DOCUMENT_UPDATE, document_id, enterprise_id, user_id
+        )
         return self._to_upload_response(updated)
+
+    async def _audit_document(
+        self,
+        action: AuditAction,
+        document_id: str,
+        enterprise_id: str,
+        actor_id: str | None,
+        status: AuditStatus = AuditStatus.SUCCESS,
+    ) -> None:
+        """
+        Records a document event. Uses `record_safe` because these paths create
+        or replace data rather than destroy it -- failing the request when the
+        audit write fails would leave an orphaned upload behind and invite a
+        retry that duplicates it. Deletions do not use this helper; they raise.
+        """
+        await self.audit.record_safe(
+            action=action,
+            resource_type=AuditResourceType.DOCUMENT,
+            actor_id=actor_id,
+            actor_type=AuditActorType.USER,
+            resource_id=document_id,
+            enterprise_id=enterprise_id,
+            status=status,
+        )
 
     def _validate_content_type(self, content_type: str) -> None:
         if content_type not in ALLOWED_CONTENT_TYPES:

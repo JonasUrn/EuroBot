@@ -6,6 +6,13 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditActorType,
+    AuditResourceType,
+    AuditStatus,
+)
+from app.api.audit.service import AuditService
 from app.api.auth.browser_session_repository import BrowserSessionRepository
 from app.api.auth.models import (
     BrowserSessionResponse,
@@ -32,7 +39,9 @@ class AuthService:
         browser_session_repository: Annotated[
             BrowserSessionRepository, Depends()
         ] = None,
+        audit: Annotated[AuditService, Depends()] = None,
     ):
+        self.audit = audit
         self.user_service = user_service
         self.enterprise_service = enterprise_service
         self.signup_code_service = signup_code_service
@@ -167,23 +176,54 @@ class AuthService:
         user_with_hash = await self.user_service.repository.get_by_email(email)
 
         if not user_with_hash:
+            # No user id to attribute this to, and the attempted email is
+            # personal data that must not enter the audit log. The record is
+            # therefore an unattributed failure on the platform chain, which is
+            # still what breach detection needs to spot a spike.
+            await self._audit_login(None, None, AuditStatus.FAILURE)
             raise HTTPException(status_code=401, detail="Invalid email or password")
+
+        user_id = user_with_hash.get("id")
+        enterprise_id = user_with_hash.get("enterprise_id")
 
         if (
             user_with_hash.get("status", UserStatus.ACTIVE.value)
             != UserStatus.ACTIVE.value
         ):
+            await self._audit_login(user_id, enterprise_id, AuditStatus.FAILURE)
             raise HTTPException(status_code=401, detail="Account is not active yet")
 
         if not user_with_hash.get("password_hash"):
+            await self._audit_login(user_id, enterprise_id, AuditStatus.FAILURE)
             raise HTTPException(status_code=401, detail="Invalid email or password")
 
         if not verify_password(password, user_with_hash["password_hash"]):
+            await self._audit_login(user_id, enterprise_id, AuditStatus.FAILURE)
             raise HTTPException(status_code=401, detail="Invalid email or password")
 
         user = await self.user_service.get_by_email(email)
         token = self.create_access_token(user)
+        await self._audit_login(user.id, user.enterprise_id, AuditStatus.SUCCESS)
         return TokenResponse(access_token=token)
+
+    async def _audit_login(
+        self, user_id: str | None, enterprise_id: str | None, status: AuditStatus
+    ) -> None:
+        """
+        `record_safe` throughout: an audit-log outage must never become an
+        authentication outage. Failures are logged loudly instead.
+        """
+        if not self.audit:
+            return
+        await self.audit.record_safe(
+            action=AuditAction.AUTH_LOGIN,
+            resource_type=AuditResourceType.USER,
+            actor_id=user_id,
+            actor_type=AuditActorType.USER,
+            resource_id=user_id,
+            enterprise_id=enterprise_id,
+            status=status,
+        )
 
     async def forgot_password(self, email: str) -> None:
         if not self.email_invite_service:
