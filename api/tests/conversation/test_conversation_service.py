@@ -13,6 +13,7 @@ from app.api.conversation.conversation_models import (
 )
 from app.api.conversation.conversation_service import ConversationService
 from app.api.enterprise_settings.models import DefaultLanguage, OrgSettingsResponse
+from tests.audit.steps import mock_audit_service
 
 
 def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
@@ -40,6 +41,7 @@ def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
         mock_user_service,
         mock_notification_service,
         mock_org_settings_service,
+        mock_audit_service(),
     )
 
 
@@ -371,6 +373,11 @@ class TestConversationService:
     async def test_given_conversation_when_delete_then_also_deletes_messages(self):
         mock_repo = MagicMock()
         mock_repo.delete = AsyncMock(return_value=True)
+        # delete() now reads the conversation first, so the tombstone can record
+        # which enterprise the purge belonged to.
+        mock_repo.get_by_id = AsyncMock(
+            return_value={"id": "test_id", "enterprise_id": "ent_1"}
+        )
         mock_message_repo = MagicMock()
         mock_message_repo.delete_by_conversation = AsyncMock(return_value=5)
         service = _make_service(mock_repo, mock_message_repo)
@@ -379,6 +386,12 @@ class TestConversationService:
 
         assert_that(result, is_(True))
         mock_message_repo.delete_by_conversation.assert_called_once_with("test_id")
+        service.audit.record.assert_awaited_once()
+        tombstone = service.audit.record.await_args.kwargs
+        assert_that(
+            tombstone["records_purged"],
+            equal_to({"conversations": 1, "chat_messages": 5}),
+        )
 
     @pytest.mark.asyncio
     async def test_given_valid_data_when_creating_then_initializes_last_user_message_at_as_none(

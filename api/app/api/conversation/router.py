@@ -4,6 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from starlette.websockets import WebSocketDisconnect
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditResourceType,
+    actor_type_for_role,
+)
+from app.api.audit.service import AuditService
 from app.api.auth.dependencies import (
     require_admin,
     require_authenticated,
@@ -189,7 +195,7 @@ async def delete_conversation(
             raise HTTPException(status_code=403, detail="Insufficient permissions")
     elif existing.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
-    await service.delete(conversation_id)
+    await service.delete(conversation_id, actor_id=current_user.id)
 
 
 @router.get("/{conversation_id}/messages", response_model=ChatHistoryResponse)
@@ -198,6 +204,7 @@ async def get_chat_history(
     service: Annotated[ChatMessageService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_authenticated)],
     conversation_service: Annotated[ConversationService, Depends()],
+    audit: Annotated[AuditService, Depends()],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=100),
 ) -> ChatHistoryResponse:
@@ -210,6 +217,17 @@ async def get_chat_history(
             raise HTTPException(status_code=403, detail="Insufficient permissions")
     elif conversation.enterprise_id != current_user.enterprise_id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+    # A bulk read of message content. `record_safe` so an audit outage cannot
+    # break the chat UI.
+    await audit.record_safe(
+        action=AuditAction.CONVERSATION_READ_HISTORY,
+        resource_type=AuditResourceType.CONVERSATION,
+        actor_id=current_user.id,
+        actor_type=actor_type_for_role(current_user.role),
+        resource_id=conversation_id,
+        enterprise_id=conversation.enterprise_id,
+    )
 
     return await service.get_chat_history(
         conversation_id=conversation_id,

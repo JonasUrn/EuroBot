@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.admin.auth_service import AdminAuthService
 from app.api.admin.dependencies import (
@@ -16,6 +17,18 @@ from app.api.admin.models import (
     EnterpriseDetail,
     EnterpriseSummary,
 )
+from app.api.audit.models import (
+    PLATFORM_CHAIN_ID,
+    AuditAction,
+    AuditActorType,
+    AuditChainVerification,
+    AuditLogPage,
+    AuditRecordResponse,
+    AuditResourceType,
+    AuditStatus,
+    platform_actor_id,
+)
+from app.api.audit.service import AuditService
 from app.api.infrastructure.rate_limit import admin_login_rate_limiter
 from app.api.signup_codes.models import (
     SignupCodeCreate,
@@ -35,8 +48,31 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 async def admin_login(
     request: AdminLoginRequest,
     auth_service: Annotated[AdminAuthService, Depends(get_admin_auth_service)],
+    audit: Annotated[AuditService, Depends()],
 ) -> AdminTokenResponse:
-    return auth_service.login(email=request.email, password=request.password)
+    # Audited here rather than in AdminAuthService: that service is synchronous
+    # and constructed without DI, and platform-admin logins are the highest-value
+    # signal for Epic E's failed-auth detection, so they must be recorded.
+    actor_id = platform_actor_id(request.email)
+    try:
+        response = auth_service.login(email=request.email, password=request.password)
+    except Exception:
+        await audit.record_safe(
+            action=AuditAction.AUTH_ADMIN_LOGIN,
+            resource_type=AuditResourceType.USER,
+            actor_id=actor_id,
+            actor_type=AuditActorType.PLATFORM_ADMIN,
+            status=AuditStatus.FAILURE,
+        )
+        raise
+    await audit.record_safe(
+        action=AuditAction.AUTH_ADMIN_LOGIN,
+        resource_type=AuditResourceType.USER,
+        actor_id=actor_id,
+        actor_type=AuditActorType.PLATFORM_ADMIN,
+        status=AuditStatus.SUCCESS,
+    )
+    return response
 
 
 @router.get(
@@ -65,13 +101,56 @@ async def get_enterprise(
 @router.delete(
     "/enterprises/{enterprise_id}",
     response_model=CascadeDeleteResponse,
-    dependencies=[Depends(require_platform_admin)],
 )
 async def delete_enterprise(
     enterprise_id: str,
     service: Annotated[EnterpriseAdminService, Depends()],
+    admin: Annotated[AdminTokenPayload, Depends(require_platform_admin)],
 ) -> CascadeDeleteResponse:
-    return await service.cascade_delete(enterprise_id)
+    return await service.cascade_delete(
+        enterprise_id, actor_id=platform_actor_id(admin.sub)
+    )
+
+
+@router.get("/audit-log", response_model=AuditLogPage)
+async def list_admin_audit_log(
+    audit: Annotated[AuditService, Depends()],
+    admin: Annotated[AdminTokenPayload, Depends(require_platform_admin)],
+    chain_id: str | None = None,
+    enterprise_id: str | None = None,
+    action: AuditAction | None = None,
+    resource_type: AuditResourceType | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    before_seq: int | None = Query(default=None, ge=1),
+) -> AuditLogPage:
+    # Platform admins read across tenants, including the PLATFORM_CHAIN_ID chain
+    # that holds admin actions and pre-auth login failures.
+    records = await audit.list_records(
+        chain_id=chain_id,
+        enterprise_id=enterprise_id,
+        action=action,
+        resource_type=resource_type,
+        start=start,
+        end=end,
+        limit=limit,
+        before_seq=before_seq,
+    )
+    items = [AuditRecordResponse(**record) for record in records]
+    return AuditLogPage(
+        items=items,
+        next_cursor=items[-1].seq if len(items) == limit else None,
+    )
+
+
+@router.get("/audit-log/verify", response_model=AuditChainVerification)
+async def verify_admin_audit_log(
+    audit: Annotated[AuditService, Depends()],
+    admin: Annotated[AdminTokenPayload, Depends(require_platform_admin)],
+    chain_id: str = PLATFORM_CHAIN_ID,
+) -> AuditChainVerification:
+    return await audit.verify_chain(chain_id)
 
 
 @router.post(

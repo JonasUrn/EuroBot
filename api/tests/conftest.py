@@ -9,7 +9,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from app.api.infrastructure.database import Database
+from app.api.infrastructure.database import AuditDatabase, Database
 from app.api.infrastructure.langchain.vector_store import get_vector_store
 from app.api.infrastructure.rate_limit import register_rate_limiter
 from app.api.signup_codes.service import SignupCodeService
@@ -54,7 +54,30 @@ async def test_db():
 
 
 @pytest_asyncio.fixture
-async def test_client(test_db):
+async def audit_db():
+    """
+    The audit log lives in a separate database (see
+    docs/ops/audit-log-mongo-roles.md), so it needs its own wipe between tests.
+
+    Dropped rather than emptied: the hash chain is keyed on a monotonic `seq`
+    per chain, and a leftover unique index plus stale documents would make the
+    next test's first record collide.
+    """
+    client = AsyncIOMotorClient(_resolve_test_mongodb_uri())
+    db = client[config["audit_database_name"]]
+    AuditDatabase.client = client
+    AuditDatabase.db = db
+
+    yield db
+
+    await client.drop_database(config["audit_database_name"])
+    client.close()
+    AuditDatabase.client = None
+    AuditDatabase.db = None
+
+
+@pytest_asyncio.fixture
+async def test_client(test_db, audit_db):
     """
     Provides an HTTP test client with test database configured.
     Automatically cleans up connections after test.

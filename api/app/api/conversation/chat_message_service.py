@@ -312,7 +312,9 @@ class ChatMessageService:
                 llm_model=config["model_name"],
             )
         except Exception as e:
-            logger.error("Error initializing assistant chain: %s", e)
+            # Type only: provider errors on this path can carry the prompt,
+            # which contains the user's message and retrieved document text.
+            logger.error("Error initializing assistant chain: %s", type(e).__name__)
             handoff_message = self._handoff_message_for(response_language)
             handoff_event = json.dumps(
                 {
@@ -461,7 +463,9 @@ class ChatMessageService:
             yield f"data: {final_event}\n\n"
 
         except Exception as e:
-            logger.error("Error streaming assistant response: %s", e)
+            # Type only: this wraps the whole streaming path, so the exception
+            # text can contain prompt, message or retrieved document content.
+            logger.error("Error streaming assistant response: %s", type(e).__name__)
             handoff_message = self._handoff_message_for(response_language)
             await self._save_message(
                 conversation_id=conversation_id,
@@ -914,7 +918,12 @@ class ChatMessageService:
             title = await title_generator.generate_title(first_message)
             await self.conversation_repository.update_title(conversation_id, title)
         except Exception as e:
-            logger.warning("Failed to generate conversation title: %s", e)
+            # Type only, never the exception text: the title generator is called
+            # with the user's first message, so a provider error body can echo it
+            # straight into the logs.
+            logger.warning(
+                "Failed to generate conversation title: %s", type(e).__name__
+            )
 
     def _to_response(
         self,

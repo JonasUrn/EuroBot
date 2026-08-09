@@ -2,6 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditResourceType,
+    actor_type_for_role,
+)
+from app.api.audit.service import AuditService
+
 # temporary using employee role, change to admin later
 from app.api.auth.dependencies import require_authenticated, require_employee
 from app.api.conversation.conversation_service import ConversationService
@@ -35,12 +42,33 @@ async def _ensure_reference_docs_allowed(
         )
 
 
+async def _audit_document_read(
+    audit: AuditService,
+    document_id: str,
+    enterprise_id: str | None,
+    current_user: UserResponse,
+) -> None:
+    """
+    Records a read of document content. `record_safe` so an audit outage cannot
+    take the widget's source-preview down; failures are loud in the logs.
+    """
+    await audit.record_safe(
+        action=AuditAction.DOCUMENT_READ,
+        resource_type=AuditResourceType.DOCUMENT,
+        actor_id=current_user.id,
+        actor_type=actor_type_for_role(current_user.role),
+        resource_id=document_id,
+        enterprise_id=enterprise_id,
+    )
+
+
 async def _authorize_document_access(
     document_id: str,
     service: DocumentService,
     conversation_service: ConversationService,
     org_settings_service: OrgSettingsService,
     current_user: UserResponse,
+    audit: AuditService,
     conversation_id: str | None = None,
 ) -> DocumentViewResponse:
     document = await service.get_by_id(document_id)
@@ -56,6 +84,9 @@ async def _authorize_document_access(
     if document.enterprise_id == current_user.enterprise_id:
         await _ensure_reference_docs_allowed(
             org_settings_service, document.enterprise_id, current_user
+        )
+        await _audit_document_read(
+            audit, document_id, document.enterprise_id, current_user
         )
         return document
 
@@ -75,6 +106,9 @@ async def _authorize_document_access(
 
         await _ensure_reference_docs_allowed(
             org_settings_service, document.enterprise_id, current_user
+        )
+        await _audit_document_read(
+            audit, document_id, document.enterprise_id, current_user
         )
         return document
 
@@ -104,11 +138,21 @@ async def upload_document(
 async def list_documents(
     service: Annotated[DocumentService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
+    audit: Annotated[AuditService, Depends()],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     project: str | None = None,
     internal_use_only: bool | None = None,
 ) -> DocumentListResponse:
+    # The listing returns text_content, so it is a bulk read of document content
+    # and not merely metadata.
+    await audit.record_safe(
+        action=AuditAction.DOCUMENT_LIST,
+        resource_type=AuditResourceType.DOCUMENT,
+        actor_id=current_user.id,
+        actor_type=actor_type_for_role(current_user.role),
+        enterprise_id=current_user.enterprise_id,
+    )
     return await service.list_documents(
         enterprise_id=current_user.enterprise_id,
         page=page,
@@ -123,12 +167,14 @@ async def get_document(
     document_id: str,
     service: Annotated[DocumentService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
+    audit: Annotated[AuditService, Depends()],
 ) -> DocumentViewResponse:
     document = await service.get_by_id(document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     if document.enterprise_id != current_user.enterprise_id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
+    await _audit_document_read(audit, document_id, document.enterprise_id, current_user)
     return document
 
 
@@ -139,6 +185,7 @@ async def preview_document(
     conversation_service: Annotated[ConversationService, Depends()],
     org_settings_service: Annotated[OrgSettingsService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_authenticated)],
+    audit: Annotated[AuditService, Depends()],
     conversation_id: str | None = Query(default=None),
 ) -> DocumentViewResponse:
     return await _authorize_document_access(
@@ -147,6 +194,7 @@ async def preview_document(
         conversation_service=conversation_service,
         org_settings_service=org_settings_service,
         current_user=current_user,
+        audit=audit,
         conversation_id=conversation_id,
     )
 
@@ -158,6 +206,7 @@ async def excerpt_document(
     conversation_service: Annotated[ConversationService, Depends()],
     org_settings_service: Annotated[OrgSettingsService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_authenticated)],
+    audit: Annotated[AuditService, Depends()],
     conversation_id: str | None = Query(default=None),
 ) -> DocumentExcerptResponse:
     document = await _authorize_document_access(
@@ -166,6 +215,7 @@ async def excerpt_document(
         conversation_service=conversation_service,
         org_settings_service=org_settings_service,
         current_user=current_user,
+        audit=audit,
         conversation_id=conversation_id,
     )
     return DocumentExcerptResponse(
@@ -193,7 +243,7 @@ async def delete_document(
         raise HTTPException(status_code=404, detail="Document not found")
     if document.enterprise_id != current_user.enterprise_id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
-    deleted = await service.delete(document_id)
+    deleted = await service.delete(document_id, actor_id=current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Document not found")
 
