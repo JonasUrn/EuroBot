@@ -30,6 +30,7 @@ from app.api.infrastructure.langchain.vector_store import (
     VectorStoreAdapter,
     get_vector_store,
 )
+from app.api.pii.repository import PiiVaultRepository
 from app.api.user.repository import UserRepository
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ class EnterpriseAdminService:
         chunk_repo: Annotated[DocumentChunkRepository, Depends()],
         auth_token_repo: Annotated[AuthTokenRepository, Depends()],
         browser_session_repo: Annotated[BrowserSessionRepository, Depends()],
+        pii_vault_repo: Annotated[PiiVaultRepository, Depends()],
         vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
         audit: Annotated[AuditService, Depends()],
     ):
@@ -60,6 +62,7 @@ class EnterpriseAdminService:
         self.chunk_repo = chunk_repo
         self.auth_token_repo = auth_token_repo
         self.browser_session_repo = browser_session_repo
+        self.pii_vault_repo = pii_vault_repo
         self.vector_store = vector_store
 
     async def list_enterprises(self) -> list[EnterpriseSummary]:
@@ -184,6 +187,14 @@ class EnterpriseAdminService:
             deleted["auth_tokens"] = result.deleted_count
         else:
             deleted["auth_tokens"] = 0
+
+        # 6b) PII vault. Holds encrypted personal data keyed to this tenant's
+        # conversations, so it is purged with them rather than left to age out
+        # on its own TTL.
+        result = await self.pii_vault_repo.collection.delete_many(
+            {"enterprise_id": enterprise_id}
+        )
+        deleted["pii_token_map"] = result.deleted_count
 
         # 7) anonymous browser sessions
         result = await self.browser_session_repo.collection.delete_many(

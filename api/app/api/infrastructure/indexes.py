@@ -5,6 +5,7 @@ from pymongo.errors import OperationFailure
 
 from app.api.audit.repository import AUDIT_COLLECTION_NAME
 from app.api.infrastructure.database import AuditDatabase, Database
+from app.api.pii.repository import PII_TOKEN_MAP_COLLECTION_NAME
 from app.config import config
 
 logger = logging.getLogger(__name__)
@@ -105,14 +106,37 @@ async def ensure_audit_indexes(db: AsyncIOMotorDatabase) -> None:
         )
 
 
+async def ensure_pii_vault_indexes(db: AsyncIOMotorDatabase) -> None:
+    """
+    Uniqueness for the PII vault.
+
+    Both indexes are what make a token stable: one value can hold only one token
+    within a conversation, and one token can stand for only one value. Two
+    concurrent writers therefore collide instead of silently forking the mapping
+    and leaving a placeholder that hydrates to the wrong thing.
+    """
+    collection = db[PII_TOKEN_MAP_COLLECTION_NAME]
+    await collection.create_index(
+        [("conversation_id", 1), ("token", 1)],
+        name="pii_conversation_token_unique",
+        unique=True,
+    )
+    await collection.create_index(
+        [("conversation_id", 1), ("value_hash", 1)],
+        name="pii_conversation_value_unique",
+        unique=True,
+    )
+
+
 async def ensure_indexes() -> None:
     """
-    Called once at startup. Creates every retention TTL index and the audit-log
-    indexes. Safe to run repeatedly.
+    Called once at startup. Creates every retention TTL index, the PII vault
+    uniqueness indexes and the audit-log indexes. Safe to run repeatedly.
     """
     db = Database.get_db()
     for collection_name, expire_after_seconds in _retention_seconds().items():
         await _ensure_ttl_index(db, collection_name, expire_after_seconds)
 
+    await ensure_pii_vault_indexes(db)
     await ensure_audit_indexes(AuditDatabase.get_db())
-    logger.info("Retention and audit indexes ensured")
+    logger.info("Retention, PII vault and audit indexes ensured")

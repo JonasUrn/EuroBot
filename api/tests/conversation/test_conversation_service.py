@@ -14,6 +14,7 @@ from app.api.conversation.conversation_models import (
 from app.api.conversation.conversation_service import ConversationService
 from app.api.enterprise_settings.models import DefaultLanguage, OrgSettingsResponse
 from tests.audit.steps import mock_audit_service
+from tests.pii.steps import mock_pii_vault_repository
 
 
 def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
@@ -42,6 +43,7 @@ def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
         mock_notification_service,
         mock_org_settings_service,
         mock_audit_service(),
+        mock_pii_vault_repository(),
     )
 
 
@@ -381,6 +383,7 @@ class TestConversationService:
         mock_message_repo = MagicMock()
         mock_message_repo.delete_by_conversation = AsyncMock(return_value=5)
         service = _make_service(mock_repo, mock_message_repo)
+        service.pii_vault_repository.delete_by_conversation = AsyncMock(return_value=2)
 
         result = await service.delete("test_id")
 
@@ -388,9 +391,11 @@ class TestConversationService:
         mock_message_repo.delete_by_conversation.assert_called_once_with("test_id")
         service.audit.record.assert_awaited_once()
         tombstone = service.audit.record.await_args.kwargs
+        # The PII vault is purged with the conversation rather than left to age
+        # out on its 24h TTL, so it is part of the tombstone too.
         assert_that(
             tombstone["records_purged"],
-            equal_to({"conversations": 1, "chat_messages": 5}),
+            equal_to({"conversations": 1, "chat_messages": 5, "pii_token_map": 2}),
         )
 
     @pytest.mark.asyncio

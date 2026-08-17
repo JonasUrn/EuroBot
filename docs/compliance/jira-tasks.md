@@ -156,7 +156,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ---
 
-### TASK B2 — Automated data retention via TTL indexes
+### TASK B2 — Automated data retention via TTL indexes - DONE
 
 - GDPR Art. 5(1)(e). No cron job — Mongo TTL does the work.
 
@@ -189,7 +189,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ## EPIC C — Phase 2: PII masking
 
-### TASK C1 — PII masking on the chat path (reversible) + encrypted vault
+### TASK C1 — PII masking on the chat path (reversible) + encrypted vault - DONE
 
 - The core GDPR data-minimization piece for live conversations.
 
@@ -217,17 +217,34 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 - OpenAI/embeddings never receive raw customer PII; the user still sees a
   normal, personalised reply.
 
-**OQ**
-- Which spaCy model — multilingual `xx_ent_wiki_sm` vs per-language models?
-  Trade image size/RAM vs accuracy.
-- Container now +300–500MB / +200MB RAM — confirm the VPS can take it.
+**OQ — resolved**
+- Which spaCy model? **Neither.** spaCy has no Lithuanian, Latvian or Estonian
+  model, so NER would cost +300–500MB image and +200MB RAM to catch almost
+  nothing in the primary market, and its recall could not be asserted in a test
+  the way a mod-11 check can. Shipped as a deterministic, checksum-validated
+  regex layer behind a `Recognizer` protocol; `PII_NER_ENABLED` is the reserved
+  flag for adding Presidio later as one more recognizer.
+- Container size unchanged — no new dependency, so the VPS question is moot.
+- Can support staff still see customer data? **Yes**, and they do. The
+  enterprise is the controller handling its own customers under
+  contract/legitimate interest; GDPR asks for need-to-know access control and
+  an audit trail, not blanket masking, and the AI Act adds nothing beyond the
+  Art. 50 disclosure already shipped in A2. Masking guards the boundary to
+  OpenAI (Ch. V / Art. 28), so storage and the provider see tokens while reads
+  by an authorised viewer re-hydrate, audited as `pii.rehydrate`. Once the 24h
+  vault TTL passes, transcripts stay minimised for good.
+
+**Outside the code**
+- Confirm the OpenAI DPA and zero-retention setting on the account. That is
+  what carries the legal weight of the transfer; masking is the minimisation
+  measure on top of it.
 
 **OOS**
 - Document-ingestion masking (Task C2).
 
 ---
 
-### TASK C2 — PII redaction at document ingestion
+### TASK C2 — PII redaction at document ingestion - DONE
 
 - Same masking layer, applied to uploaded knowledge-base content.
 
@@ -249,8 +266,13 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 - Knowledge-base vectors and stored text contain no personal data; embeddings
   are computed on redacted content.
 
-**OQ**
-- Keep the original file (encrypted) for admin preview, or drop it entirely?
+**OQ — resolved**
+- Keep the original, encrypted. An uploaded document is the customer's own
+  record and EuroBot is a processor, so destroying it unilaterally is not ours
+  to do; Art. 32 is met by encrypting `file_data` at rest and gating the view
+  endpoint by role. What must never reach a third-party model is the derived
+  content, and that is redacted irreversibly: `text_content`,
+  `document_chunks`, and the vectors.
 
 **OOS**
 - Reversible tokenization for documents (intentionally not done).

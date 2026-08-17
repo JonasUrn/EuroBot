@@ -121,6 +121,14 @@ VALUES = {
     "retention_pii_token_map_hours": int(
         os.getenv("RETENTION_PII_TOKEN_MAP_HOURS", "24")
     ),
+    # PII masking on the chat path and redaction at document ingestion. The kill
+    # switch exists for incident response, not for tuning: with it off, raw
+    # customer data reaches the LLM and the embeddings provider again.
+    "pii_masking_enabled": os.getenv("PII_MASKING_ENABLED", "true").lower() == "true",
+    # Reserved seam for an NER-backed recognizer (Presidio). Off because spaCy
+    # has no Lithuanian, Latvian or Estonian model, so it would cost several
+    # hundred MB of image to catch almost nothing in the primary market.
+    "pii_ner_enabled": os.getenv("PII_NER_ENABLED", "false").lower() == "true",
     "max_active_companies": int(os.getenv("MAX_ACTIVE_COMPANIES", "5")),
     "contact_email": os.getenv("CONTACT_EMAIL", "support@flowabot.com"),
     "rate_limit_public_max_requests": int(
