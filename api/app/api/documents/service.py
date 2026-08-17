@@ -32,6 +32,8 @@ from app.api.infrastructure.langchain.vector_store import (
     VectorStoreAdapter,
     get_vector_store,
 )
+from app.api.infrastructure.security import EncryptionService, get_encryption_service
+from app.api.pii.service import PiiService
 from app.config import config
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -51,12 +53,16 @@ class DocumentService:
         vector_store: Annotated[VectorStoreAdapter, Depends(get_vector_store)],
         org_settings_service: Annotated[OrgSettingsService, Depends()],
         audit: Annotated[AuditService, Depends()],
+        pii: Annotated[PiiService, Depends()],
+        encryption: Annotated[EncryptionService, Depends(get_encryption_service)],
     ):
         self.repository = repository
         self.chunk_repository = chunk_repository
         self.vector_store = vector_store
         self.org_settings_service = org_settings_service
         self.audit = audit
+        self.pii = pii
+        self.encryption = encryption
 
     async def upload(
         self,
@@ -74,14 +80,14 @@ class DocumentService:
         file_bytes = await file.read()
         self._validate_file_size(len(file_bytes))
 
-        text_content = self._extract_text(file_bytes, content_type)
+        text_content = self._extract_redacted_text(file_bytes, content_type)
         chunks = self._chunk_text(text_content)
         embedding_cost = self._estimate_embedding_cost(chunks)
         await self.org_settings_service.ensure_can_embed(enterprise_id, embedding_cost)
         await self.org_settings_service.ensure_storage_available(
             enterprise_id, len(file_bytes)
         )
-        file_data = base64.b64encode(file_bytes).decode("utf-8")
+        file_data = self._encrypt_file_data(file_bytes)
 
         now = datetime.now(UTC)
         document_dict = {
@@ -93,6 +99,7 @@ class DocumentService:
             "filename": filename,
             "content_type": content_type,
             "file_data": file_data,
+            "file_data_encrypted": True,
             "text_content": text_content,
             "file_size": len(file_bytes),
             "uploaded_at": now,
@@ -265,7 +272,7 @@ class DocumentService:
         file_bytes = await file.read()
         self._validate_file_size(len(file_bytes))
 
-        text_content = self._extract_text(file_bytes, content_type)
+        text_content = self._extract_redacted_text(file_bytes, content_type)
         chunks = self._chunk_text(text_content)
         embedding_cost = self._estimate_embedding_cost(chunks)
         storage_delta = len(file_bytes) - int(existing.get("file_size", 0))
@@ -273,7 +280,7 @@ class DocumentService:
         await self.org_settings_service.ensure_storage_available(
             enterprise_id, storage_delta
         )
-        file_data = base64.b64encode(file_bytes).decode("utf-8")
+        file_data = self._encrypt_file_data(file_bytes)
         now = datetime.now(UTC)
 
         await self.chunk_repository.delete_by_document_id(document_id)
@@ -288,6 +295,7 @@ class DocumentService:
             "filename": filename,
             "content_type": content_type,
             "file_data": file_data,
+            "file_data_encrypted": True,
             "text_content": text_content,
             "file_size": len(file_bytes),
             "uploaded_at": now,
@@ -363,6 +371,48 @@ class DocumentService:
                 status_code=400,
                 detail=f"File size exceeds maximum allowed size of {MAX_FILE_SIZE // (1024 * 1024)}MB",
             )
+
+    def _extract_redacted_text(self, file_bytes: bytes, content_type: str) -> str:
+        """
+        The single point where uploaded text is cleaned.
+
+        Everything downstream -- the stored `text_content`, the chunks, the
+        embeddings and therefore the vectors -- derives from this return value,
+        so redacting here is what keeps personal data out of the knowledge base
+        without needing a call at each of those sites.
+
+        Unlike the chat path this is irreversible: no vault entry, nothing to
+        hydrate back. A knowledge-base document is consulted for years by
+        arbitrary future conversations, and a reversible mapping for it would be
+        an unbounded second copy of the personal data it contains.
+        """
+        return self.pii.redact(self._extract_text(file_bytes, content_type))
+
+    def _encrypt_file_data(self, file_bytes: bytes) -> str:
+        """
+        The original upload, encrypted at rest (Art. 32).
+
+        The original is kept rather than dropped because it is the customer's
+        own record and EuroBot is a processor; what it must not do is feed it to
+        a third-party model, and the redacted text above is what guarantees
+        that. Admin preview and download read it back through
+        `_decrypt_file_data`.
+        """
+        return self.encryption.encrypt_at_rest(
+            base64.b64encode(file_bytes).decode("utf-8")
+        )
+
+    def _decrypt_file_data(self, data: dict) -> str:
+        """
+        Documents uploaded before encryption was introduced carry no
+        `file_data_encrypted` marker and are stored as plain base64. They are
+        returned as-is so existing knowledge bases keep rendering without a
+        migration; they are re-encrypted whenever the document is next updated.
+        """
+        file_data = data.get("file_data", "")
+        if not data.get("file_data_encrypted") or not file_data:
+            return file_data
+        return self.encryption.decrypt_at_rest(file_data)
 
     def _extract_text(self, file_bytes: bytes, content_type: str) -> str:
         if content_type == "application/pdf":
@@ -550,7 +600,7 @@ class DocumentService:
             content_type=data["content_type"],
             file_size=data["file_size"],
             text_content=data["text_content"],
-            file_data=data["file_data"],
+            file_data=self._decrypt_file_data(data),
             uploaded_at=data["uploaded_at"],
         )
 

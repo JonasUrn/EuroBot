@@ -39,6 +39,9 @@ from app.api.infrastructure.language import (
 )
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
+from app.api.pii.masker import unmask
+from app.api.pii.service import PiiService
+from app.api.pii.stream import UnmaskingStream
 from app.api.user.models import UserRole
 from app.config import config
 
@@ -64,11 +67,13 @@ class ChatMessageService:
         conversation_repository: Annotated[ConversationRepository, Depends()],
         org_settings_service: Annotated[OrgSettingsService, Depends()],
         notification_service: Annotated[NotificationService, Depends()],
+        pii: Annotated[PiiService, Depends()],
     ):
         self.message_repository = message_repository
         self.conversation_repository = conversation_repository
         self.org_settings_service = org_settings_service
         self.notification_service = notification_service
+        self.pii = pii
 
     async def get_chat_history(
         self,
@@ -101,15 +106,31 @@ class ChatMessageService:
                 )
             )
 
+        responses = [
+            self._to_response(
+                m,
+                include_sources=include_sources,
+                include_highlights=include_highlights,
+            )
+            for m in messages
+        ]
+
+        # Stored content is masked; this puts the real values back for whoever
+        # is reading. Every caller has already established that the reader is
+        # either the data subject or staff of the owning enterprise, both of
+        # whom are entitled to it -- masking protects the boundary to OpenAI,
+        # not the boundary to the people handling the ticket. Once the vault's
+        # 24h TTL has passed the placeholders stay, and the transcript is
+        # permanently minimised.
+        contents = await self.pii.unmask_all(
+            [response.content for response in responses],
+            conversation_id=conversation_id,
+        )
+        for response, content in zip(responses, contents, strict=True):
+            response.content = content
+
         return ChatHistoryResponse(
-            messages=[
-                self._to_response(
-                    m,
-                    include_sources=include_sources,
-                    include_highlights=include_highlights,
-                )
-                for m in messages
-            ],
+            messages=responses,
             total=total,
             page=page,
             page_size=page_size,
@@ -119,13 +140,22 @@ class ChatMessageService:
     async def send_employee_message(
         self, conversation_id: str, enterprise_id: str, content: str
     ) -> ChatMessageResponse:
+        # Masked for the same reason user messages are: employee replies are
+        # replayed to the LLM as conversation history, so an address typed by
+        # an agent would otherwise reach the provider on the next turn.
+        masked_content, mapping = await self.pii.mask(
+            content,
+            conversation_id=conversation_id,
+            enterprise_id=enterprise_id,
+        )
         message_dict = await self._save_message(
             conversation_id=conversation_id,
             enterprise_id=enterprise_id,
             role=MessageRole.EMPLOYEE,
-            content=content,
+            content=masked_content,
         )
         message_response = self._to_response(message_dict)
+        message_response.content = unmask(message_response.content, mapping)
 
         await manager.broadcast(
             {
@@ -170,12 +200,25 @@ class ChatMessageService:
         conversation_mode: ConversationMode = ConversationMode.CUSTOMER,
     ) -> AsyncIterator[str]:
         user_message_at = datetime.now(UTC)
+
+        # Everything from here on works on the masked form: what is persisted,
+        # what is embedded, what is sent to the LLM and what is written into a
+        # notification preview. `user_message` itself is used only where the
+        # data stays inside this process or goes to the conversation's own
+        # participants. `mapping` covers the whole conversation, not just this
+        # message, so the model can echo a token minted three turns ago.
+        masked_message, mapping = await self.pii.mask(
+            user_message,
+            conversation_id=conversation_id,
+            enterprise_id=enterprise_id,
+        )
+
         try:
             await self._save_message(
                 conversation_id=conversation_id,
                 enterprise_id=enterprise_id,
                 role=MessageRole.USER,
-                content=user_message,
+                content=masked_message,
             )
         except Exception:
             logger.exception("Failed to save user message")
@@ -198,6 +241,11 @@ class ChatMessageService:
                 conversation_id,
             )
 
+        # Unmasked on purpose. This broadcast is transient, never stored, and
+        # goes only to the participants of this conversation -- the customer
+        # themselves and the employee handling their ticket, both of whom are
+        # entitled to see it. Masking here would break live handoff without
+        # protecting anything.
         await manager.broadcast(
             {
                 "type": "message",
@@ -223,7 +271,7 @@ class ChatMessageService:
                     enterprise_id=enterprise_id,
                     notification_type=NotificationType.NEW_MESSAGE,
                     conversation_id=conversation_id,
-                    preview_text=user_message[:120],
+                    preview_text=masked_message[:120],
                 )
 
         message_count = await self.message_repository.count_by_conversation(
@@ -235,10 +283,10 @@ class ChatMessageService:
             else message_count == 2
         )
         if should_generate_title:
-            await self._generate_and_set_title(conversation_id, user_message)
+            await self._generate_and_set_title(conversation_id, masked_message)
 
         response_language = await self._response_language_for(
-            enterprise_id, user_message
+            enterprise_id, masked_message
         )
 
         conversation = await self.conversation_repository.get_by_id(conversation_id)
@@ -257,7 +305,7 @@ class ChatMessageService:
             yield f"data: {final_event}\n\n"
             return
 
-        if self._is_live_support_request(user_message):
+        if self._is_live_support_request(masked_message):
             handoff_message = self._handoff_message_for(response_language)
             await self._save_message(
                 conversation_id=conversation_id,
@@ -329,17 +377,30 @@ class ChatMessageService:
 
         full_response = ""
         sources: list[SourceReference] = []
+        # The model streams placeholders back, and they split across chunks.
+        # This holds a chunk boundary back until it can no longer be the start
+        # of one, so `{Em` never reaches the browser.
+        unmasking = UnmaskingStream(mapping)
 
         try:
             async for chunk in rag_chain.astream(
-                query=user_message,
+                query=masked_message,
                 enterprise_id=enterprise_id,
                 chat_history=history_dicts,
                 conversation_mode=conversation_mode,
                 response_language=response_language,
             ):
+                # `full_response` stays masked: it is what gets persisted and
+                # what the citation matching runs against.
                 full_response += chunk
-                event_data = json.dumps({"content": chunk, "done": False})
+                visible = unmasking.feed(chunk)
+                if visible:
+                    event_data = json.dumps({"content": visible, "done": False})
+                    yield f"data: {event_data}\n\n"
+
+            trailing = unmasking.flush()
+            if trailing:
+                event_data = json.dumps({"content": trailing, "done": False})
                 yield f"data: {event_data}\n\n"
 
             sources = getattr(rag_chain, "sources", []) or []
@@ -384,8 +445,10 @@ class ChatMessageService:
                 if conversation_mode == ConversationMode.INTERNAL
                 else LangChainConfig.SYSTEM_PROMPT
             )
+            # Counted on the masked text because that is what was actually sent
+            # to the provider and therefore what is actually billed.
             total_tokens = token_counter.calculate_total_tokens(
-                prompt=user_message,
+                prompt=masked_message,
                 completion=full_response,
                 system_prompt=system_prompt,
             )
@@ -393,7 +456,7 @@ class ChatMessageService:
                 " ".join(
                     [
                         system_prompt,
-                        user_message,
+                        masked_message,
                         *[m["content"] for m in history_dicts],
                     ]
                 )
@@ -448,9 +511,13 @@ class ChatMessageService:
                 sources=attributed_sources,
             )
 
+            # Re-hydration is the last thing that happens before the yield, after
+            # citation anchors and source links have been resolved against the
+            # masked text. Doing it earlier would let a real email address end
+            # up inside a `#source?highlight=` URL.
             final_event = json.dumps(
                 {
-                    "content": response_content,
+                    "content": unmask(response_content, mapping),
                     "done": True,
                     "response_type": response_type,
                     "answer_type": answer_type.value,

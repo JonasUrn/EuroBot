@@ -31,6 +31,7 @@ from app.api.enterprise_settings.service import OrgSettingsService
 from app.api.infrastructure.langchain.config import LangChainConfig
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
+from app.api.pii.repository import PiiVaultRepository
 from app.api.user.service import UserService
 from app.config import config
 
@@ -51,6 +52,7 @@ class ConversationService:
         notification_service: Annotated[NotificationService, Depends()],
         org_settings_service: Annotated[OrgSettingsService, Depends()],
         audit: Annotated[AuditService, Depends()],
+        pii_vault_repository: Annotated[PiiVaultRepository, Depends()],
     ):
         self.repository = repository
         self.message_repository = message_repository
@@ -58,6 +60,7 @@ class ConversationService:
         self.notification_service = notification_service
         self.org_settings_service = org_settings_service
         self.audit = audit
+        self.pii_vault_repository = pii_vault_repository
 
     async def create(
         self,
@@ -185,6 +188,12 @@ class ConversationService:
         messages_purged = await self.message_repository.delete_by_conversation(
             conversation_id
         )
+        # The vault would expire on its own within 24h, but leaving decryptable
+        # personal data behind after an explicit delete is exactly what a
+        # right-to-erasure request is not allowed to do.
+        vault_purged = await self.pii_vault_repository.delete_by_conversation(
+            conversation_id
+        )
         deleted = await self.repository.delete(conversation_id)
 
         # Tombstone. Deliberately not `record_safe`: the messages are already
@@ -199,6 +208,7 @@ class ConversationService:
             records_purged={
                 "conversations": 1 if deleted else 0,
                 "chat_messages": messages_purged,
+                "pii_token_map": vault_purged,
             },
         )
         return deleted

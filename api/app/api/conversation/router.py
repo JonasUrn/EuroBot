@@ -229,6 +229,19 @@ async def get_chat_history(
         enterprise_id=conversation.enterprise_id,
     )
 
+    # The transcript is stored masked and hydrated back for the reader. When the
+    # reader is not the data subject, that hydration is the moment a customer's
+    # personal data becomes visible to someone else, so it gets its own record.
+    if conversation.user_id != current_user.id:
+        await audit.record_safe(
+            action=AuditAction.PII_REHYDRATE,
+            resource_type=AuditResourceType.CONVERSATION,
+            actor_id=current_user.id,
+            actor_type=actor_type_for_role(current_user.role),
+            resource_id=conversation_id,
+            enterprise_id=conversation.enterprise_id,
+        )
+
     return await service.get_chat_history(
         conversation_id=conversation_id,
         page=page,

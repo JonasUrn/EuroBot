@@ -27,6 +27,7 @@ from app.api.enterprise_settings.models import (
 )
 from app.api.user.models import UserRole
 from app.config import config
+from tests.pii.steps import mock_pii_service
 
 
 class TestChatMessageService:
@@ -37,7 +38,11 @@ class TestChatMessageService:
         message_repo = MagicMock()
         message_repo.create = AsyncMock(side_effect=lambda message: message)
         service = ChatMessageService(
-            message_repo, MagicMock(), MagicMock(), MagicMock()
+            message_repo,
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
         )
 
         saved = await service._save_message(
@@ -64,7 +69,11 @@ class TestChatMessageService:
             )
         )
         service = ChatMessageService(
-            MagicMock(), MagicMock(), mock_org_settings_service, MagicMock()
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
         )
 
         result = await service._response_language_for("ent_1", "What did I ask before?")
@@ -85,7 +94,11 @@ class TestChatMessageService:
             )
         )
         service = ChatMessageService(
-            MagicMock(), MagicMock(), mock_org_settings_service, MagicMock()
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
         )
 
         result = await service._response_language_for(
@@ -97,7 +110,9 @@ class TestChatMessageService:
     def test_given_lithuanian_handoff_message_then_uses_customer_service_specialist_role(
         self,
     ):
-        service = ChatMessageService(MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        service = ChatMessageService(
+            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+        )
 
         result = service._handoff_message_for("lithuanian")
 
@@ -135,6 +150,7 @@ class TestChatMessageService:
             mock_conversation_repo,
             mock_org_settings_service,
             mock_notification_service,
+            mock_pii_service(),
         )
 
         result = await service.get_chat_history("conv_1", page=1, page_size=50)
@@ -173,6 +189,7 @@ class TestChatMessageService:
             mock_conversation_repo,
             mock_org_settings_service,
             mock_notification_service,
+            mock_pii_service(),
         )
 
         result = await service.send_employee_message("conv_1", "ent_1", "I can help")
@@ -206,6 +223,7 @@ class TestChatMessageService:
             mock_conversation_repo,
             mock_org_settings_service,
             mock_notification_service,
+            mock_pii_service(),
         )
 
         result = service._to_response(
@@ -240,6 +258,7 @@ class TestChatMessageService:
             mock_conversation_repo,
             mock_org_settings_service,
             mock_notification_service,
+            mock_pii_service(),
         )
 
         events = []
@@ -357,6 +376,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 mock_notification_service,
+                mock_pii_service(),
             )
 
             events = []
@@ -505,6 +525,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []
@@ -568,6 +589,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 MagicMock(),
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []
@@ -669,6 +691,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []
@@ -693,7 +716,9 @@ class TestChatMessageService:
     def test_given_unrelated_source_when_appending_citations_then_does_not_link_or_keep_source(
         self,
     ):
-        service = ChatMessageService(MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        service = ChatMessageService(
+            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+        )
 
         content = (
             "I'm a customer support assistant here to help. I don't have a gender."
@@ -803,6 +828,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []
@@ -909,6 +935,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []
@@ -929,7 +956,9 @@ class TestChatMessageService:
     def test_given_multiline_answer_when_appending_citations_then_links_only_supported_line(
         self,
     ):
-        service = ChatMessageService(MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        service = ChatMessageService(
+            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+        )
 
         content = (
             "Hi! To create an account:\n\n"
@@ -970,7 +999,9 @@ class TestChatMessageService:
     def test_given_multiple_supported_claims_from_same_source_then_keeps_all_highlights(
         self,
     ):
-        service = ChatMessageService(MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        service = ChatMessageService(
+            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+        )
 
         content = (
             "KTU was founded in 1922. "
@@ -1083,6 +1114,7 @@ class TestChatMessageService:
                 mock_conversation_repo,
                 mock_org_settings_service,
                 MagicMock(),
+                mock_pii_service(),
             )
 
             events = []

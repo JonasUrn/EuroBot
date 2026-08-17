@@ -18,7 +18,9 @@ from hamcrest import (
 
 from app.api.documents.service import DocumentService
 from app.api.enterprise_settings.models import PlanType
+from app.api.infrastructure.security import get_encryption_service
 from tests.audit.steps import mock_audit_service
+from tests.pii.steps import mock_pii_service
 
 
 def _make_org_settings_service() -> MagicMock:
@@ -52,6 +54,8 @@ def _make_document_service(
         mock_vector_store,
         _make_org_settings_service(),
         mock_audit_service(),
+        mock_pii_service(),
+        get_encryption_service(),
     )
 
 

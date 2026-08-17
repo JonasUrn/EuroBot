@@ -20,6 +20,10 @@ class AuditAction(StrEnum):
     DOCUMENT_LIST = "document.list"
     CONVERSATION_DELETE = "conversation.delete"
     CONVERSATION_READ_HISTORY = "conversation.read_history"
+    # Staff read a transcript with the masked values hydrated back. Recorded
+    # separately from a plain history read because it is the moment personal
+    # data becomes visible to someone other than its subject.
+    PII_REHYDRATE = "pii.rehydrate"
     ENTERPRISE_CASCADE_DELETE = "enterprise.cascade_delete"
     AUTH_LOGIN = "auth.login"
     AUTH_ADMIN_LOGIN = "auth.admin_login"
