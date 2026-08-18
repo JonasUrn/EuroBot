@@ -19,12 +19,12 @@ class AssistantResponseType(StrEnum):
 class AnswerType(StrEnum):
     ANSWER = "answer"
     HANDOFF_PROPOSAL = "handoff_proposal"
-    # Directives emitted by the in-chat rights commands. They carry no data
-    # themselves -- the client acts on them by calling the authenticated
-    # /users/me endpoints, so the export and erasure logic keeps exactly one
-    # entry point, one authorization check and one audit record.
-    DATA_EXPORT_OFFER = "data_export_offer"
-    DATA_ERASURE_OFFER = "data_erasure_offer"
+    # The org runs AI-only: there is nobody to escalate to, so the client
+    # renders this as ordinary assistant text instead of popping HandoffModal.
+    # A distinct type rather than reusing ANSWER, because the message is still
+    # the outcome of "the assistant could not answer" and the UI may want to
+    # style it as such.
+    FALLBACK_NOTICE = "fallback_notice"
 
 
 class SourceType(StrEnum):

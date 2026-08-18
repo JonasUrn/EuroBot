@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect, type ReactNode } from 'react';
-import { conversationsApi, orgSettingsApi } from '@/api';
+import { orgSettingsApi } from '@/api';
 import { useAuth } from '@/context';
 import { cn } from '@/lib/cn';
 import { Avatar, Eyebrow, IconButton } from '@/components/ui';
+import { UserSettingsPopover } from '@/components/settings/UserSettingsPopover';
+import { NotificationBell } from './NotificationBell';
 import { OverviewView } from './OverviewView';
 import { KnowledgeView } from './KnowledgeView';
 import { OrgConversationsView } from './OrgConversationsView';
@@ -106,10 +108,15 @@ const ROLE_LABEL: Record<string, string> = {
 
 export function AdminDashboard() {
   const { logout, user } = useAuth();
+  // Staff are data subjects too: their account and message data is covered by
+  // Art. 15 and 17 exactly like a customer's, and they had no rights UI at
+  // all. No language picker here — that governs the assistant's reply
+  // language to a customer, which staff do not have.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [companyTitle, setCompanyTitle] = useState('');
   const [activeView, setActiveView] = useState<AdminView>('overview');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-  const [waitingCount, setWaitingCount] = useState(0);
 
   /**
    * `install` and `settings` are two doors into one page. Both resolve to the
@@ -133,27 +140,11 @@ export function AdminDashboard() {
 
   const workspaceTitle = companyTitle.trim() || 'Your workspace';
 
-  // Counted separately from the inbox so the badge stays honest whatever
-  // filters the inbox happens to have applied.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadWaitingCount = async () => {
-      try {
-        const response = await conversationsApi.listOrg(1, 1, 'open');
-        if (!cancelled) setWaitingCount(response.total);
-      } catch {
-        if (!cancelled) setWaitingCount(0);
-      }
-    };
-
-    void loadWaitingCount();
-    const interval = setInterval(() => void loadWaitingCount(), 60_000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [activeView]);
+  // The 60-second `status=open` poll that used to live here is gone. The
+  // enterprise WebSocket already broadcasts a `notification` event the moment
+  // a ticket is escalated, assigned or replied to — it simply had no consumer.
+  // `NotificationBell` is that consumer, and it is both more timely and
+  // cheaper than a poll.
 
   useEffect(() => {
     let cancelled = false;
@@ -210,9 +201,9 @@ export function AdminDashboard() {
       >
         {item.icon}
         <span className="truncate">{item.label}</span>
-        {item.key === 'inbox' && waitingCount > 0 && (
+        {item.key === 'inbox' && unreadCount > 0 && (
           <span className="ml-auto min-w-5 rounded-full bg-[var(--amber)] px-1.5 py-0.5 text-center font-mono text-[10.5px] font-medium text-[var(--amber-deep)]">
-            {waitingCount}
+            {unreadCount}
           </span>
         )}
       </button>
@@ -272,7 +263,16 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="mt-auto border-t border-[var(--border-soft)] px-3 pt-3 pb-3.5">
+        <div className="relative mt-auto border-t border-[var(--border-soft)] px-3 pt-3 pb-3.5">
+          {settingsOpen && (
+            <div className="absolute right-3 bottom-16 z-30">
+              <UserSettingsPopover
+                surface="app"
+                onClose={() => setSettingsOpen(false)}
+                onErased={() => logout()}
+              />
+            </div>
+          )}
           <div className="flex items-center gap-2.5 rounded-xl p-2">
             <Avatar
               role="assistant"
@@ -287,6 +287,28 @@ export function AdminDashboard() {
                 {ROLE_LABEL[user?.role ?? ''] ?? 'Team member'}
               </p>
             </div>
+            <NotificationBell
+              enterpriseId={user?.enterprise_id}
+              onUnreadCountChange={setUnreadCount}
+              onOpenConversation={() => navigate('inbox')}
+            />
+            <IconButton
+              label="Settings"
+              size="sm"
+              onClick={() => setSettingsOpen((current) => !current)}
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="h-4 w-4"
+                >
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+                </svg>
+              }
+            />
             <IconButton
               label="Sign out"
               size="sm"

@@ -12,6 +12,13 @@ export interface Conversation {
   enterprise_id: string;
   title: string | null;
   status: ConversationStatus;
+  /**
+   * BCP-47 code the assistant replies in. Seeded from the org default at
+   * creation and changed by the visitor's picker. Present on every
+   * conversation the inbox renders, so staff see the customer's choice with
+   * no extra call.
+   */
+  language: string;
   created_at: string;
   updated_at: string;
   last_user_message_at?: string | null;

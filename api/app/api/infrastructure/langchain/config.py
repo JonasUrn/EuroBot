@@ -1,4 +1,11 @@
+from app.api.infrastructure.langchain.verdict import PROMPT_INSTRUCTION
+from app.api.infrastructure.languages import (
+    allowed_languages_clause,
+    strings_for,
+)
 from app.config import config
+
+_ALLOWED_LANGUAGES = allowed_languages_clause()
 
 
 class LangChainConfig:
@@ -12,14 +19,16 @@ class LangChainConfig:
 
     SYSTEM_PROMPT: str = """You are a customer support assistant. You do NOT have a name - never make one up.
 
+{verdict_instruction}
+
 For greetings (hello, hi, etc.): Respond with a brief, friendly greeting.
 
 For identity questions (who are you, what are you): Say you are a customer support assistant here to help. Do NOT invent a name or personal details.
 
 Language rules:
-- Supported answer languages are English and Lithuanian only.
+- Supported answer languages are {allowed_languages} only.
 - Response language is provided below. Always answer in that response language.
-- If the customer explicitly asks for English or Lithuanian, answer in that requested language.
+- If the customer explicitly asks for one of the supported languages, answer in that requested language.
 - For any other or unclear language, answer in English.
 
 Response language: {response_language}
@@ -37,18 +46,22 @@ Conversation history:
 
 Question: {question}
 
-Answer:"""
+Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES).replace(
+        "{verdict_instruction}", PROMPT_INSTRUCTION
+    )
 
     INTERNAL_SYSTEM_PROMPT: str = """You are a specialist assistant helping company employees and support staff. You do NOT have a name - never make one up.
+
+{verdict_instruction}
 
 For greetings (hello, hi, etc.): Respond with a brief, friendly greeting.
 
 For identity questions (who are you, what are you): Say you are a specialist assistant here to help company staff. Do NOT invent a name or personal details.
 
 Language rules:
-- Supported answer languages are English and Lithuanian only.
+- Supported answer languages are {allowed_languages} only.
 - Response language is provided below. Always answer in that response language.
-- If the employee explicitly asks for English or Lithuanian, answer in that requested language.
+- If the employee explicitly asks for one of the supported languages, answer in that requested language.
 - For any other or unclear language, answer in English.
 
 Response language: {response_language}
@@ -66,26 +79,21 @@ Conversation history:
 
 Question: {question}
 
-Answer:"""
+Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES).replace(
+        "{verdict_instruction}", PROMPT_INSTRUCTION
+    )
 
-    NO_DOCUMENTS_RESPONSE: str = (
-        "I don't have any relevant documentation available yet. "
-        "Do you want to contact our support team specialist for further assistance?"
-    )
-    INTERNAL_NO_DOCUMENTS_RESPONSE: str = (
-        "I do not have information about that in the internal documentation."
-    )
-    NO_DOCUMENTS_RESPONSE_BY_LANGUAGE: dict[str, str] = {
-        "english": NO_DOCUMENTS_RESPONSE,
-        "lithuanian": (
-            "Kol kas neturiu aktualios dokumentacijos. "
-            "Ar norite susisiekti su klientų aptarnavimo specialistu?"
-        ),
-    }
-    INTERNAL_NO_DOCUMENTS_RESPONSE_BY_LANGUAGE: dict[str, str] = {
-        "english": INTERNAL_NO_DOCUMENTS_RESPONSE,
-        "lithuanian": "Vidinėje dokumentacijoje neturiu informacijos apie tai.",
-    }
+    # Localised bot copy now lives in `infrastructure/languages.py`, keyed by
+    # BCP-47 code, so that registering a language and forgetting its strings is
+    # a test failure rather than an English string leaking into a Lithuanian
+    # conversation. These accessors are what the rest of the backend calls.
+    @staticmethod
+    def no_documents_response(language: str | None = None) -> str:
+        return strings_for(language).no_documents
+
+    @staticmethod
+    def internal_no_documents_response(language: str | None = None) -> str:
+        return strings_for(language).internal_no_documents
 
     TITLE_GENERATION_PROMPT: str = """Generate a very short title (3-6 words) for a conversation that starts with this message.
 Only respond with the title, nothing else.
@@ -94,23 +102,6 @@ Message: {message}
 
 Title:"""
 
-    GREETING_MESSAGES: list[str] = [
-        "Hello! I'm an AI assistant. How can I help you today?",
-        "Hi there! I'm an AI assistant. What can I help you with?",
-        "Welcome! You're talking to an AI assistant. How may I help?",
-        "Hello! I'm an AI assistant here to help. What do you need?",
-        "Hi! I'm an AI assistant. How can I assist you today?",
-        "Welcome! I'm an AI assistant. What can I help you with?",
-        "Hello! I'm an AI assistant. What questions do you have for me?",
-        "Hi there! I'm an AI assistant and ready to help. What do you need?",
-    ]
-
-    GREETING_MESSAGES_BY_LANGUAGE: dict[str, list[str]] = {
-        "english": GREETING_MESSAGES,
-        "lithuanian": [
-            "Sveiki! Esu dirbtinio intelekto (DI) asistentas. Kuo galiu jums padėti šiandien?",
-            "Labas! Esu dirbtinio intelekto (DI) asistentas. Kuo galiu padėti?",
-            "Sveiki atvykę! Bendraujate su dirbtinio intelekto (DI) asistentu. Kaip galiu jums padėti?",
-            "Sveiki! Esu dirbtinio intelekto (DI) asistentas ir esu pasiruošęs padėti. Ko jums reikia?",
-        ],
-    }
+    @staticmethod
+    def greeting_messages(language: str | None = None) -> tuple[str, ...]:
+        return strings_for(language).greetings

@@ -12,7 +12,7 @@ from app.api.conversation.conversation_models import (
     ConversationUpdate,
 )
 from app.api.conversation.conversation_service import ConversationService
-from app.api.enterprise_settings.models import DefaultLanguage, OrgSettingsResponse
+from app.api.enterprise_settings.models import OrgSettingsResponse
 from tests.audit.steps import mock_audit_service
 from tests.pii.steps import mock_pii_vault_repository
 
@@ -33,7 +33,8 @@ def _make_service(mock_repo, mock_message_repo, user_email="test@example.com"):
             id="settings_1",
             enterprise_id="ent_1",
             title="Test Org",
-            default_language=DefaultLanguage.ENGLISH,
+            default_language="en",
+            enabled_languages=["en"],
         )
     )
     return ConversationService(
@@ -146,7 +147,8 @@ class TestConversationService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
+                enabled_languages=["en", "lt"],
             )
         )
 
@@ -166,9 +168,9 @@ class TestConversationService:
     def test_given_configured_greetings_then_every_message_discloses_ai(self):
         from app.api.infrastructure.langchain.config import LangChainConfig
 
-        for greeting in LangChainConfig.GREETING_MESSAGES:
+        for greeting in LangChainConfig.greeting_messages("en"):
             assert "AI assistant" in greeting
-        for greeting in LangChainConfig.GREETING_MESSAGES_BY_LANGUAGE["lithuanian"]:
+        for greeting in LangChainConfig.greeting_messages("lt"):
             assert "dirbtinio intelekto (DI) asistent" in greeting
 
     @pytest.mark.asyncio
@@ -564,7 +566,7 @@ class TestConversationService:
                 "assigned_employee_id": None,
             }
         )
-        mock_repo.assign = AsyncMock(
+        mock_repo.claim = AsyncMock(
             return_value={
                 "id": "conv_1",
                 "user_id": "user_1",

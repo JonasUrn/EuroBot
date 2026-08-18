@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth, useChatContext } from '@/context';
 import { ChatWindow } from '@/components/chat/ChatWindow';
-import { dataRightsApi, orgSettingsApi } from '@/api';
+import { UserSettingsPopover } from '@/components/settings/UserSettingsPopover';
+import { conversationsApi, orgSettingsApi } from '@/api';
 import { getApiBaseUrl } from '@/api/client';
 import { useWidgetHistory } from './WidgetAuthContext';
 import {
@@ -9,13 +10,24 @@ import {
   removeStored,
   resumeKey,
 } from './widgetTokenStorage';
+import { intlLocaleFor, normalizeLanguage } from '@/lib';
 import type { Conversation } from '@/types';
 
-type WidgetLanguage = 'english' | 'lithuanian';
+/**
+ * BCP-47 codes, matching the backend registry
+ * (`api/app/api/infrastructure/languages.py`). These used to be the long
+ * English words, which were simultaneously the stored value, the catalog key
+ * and the input to a hand-written `Intl` ternary.
+ *
+ * The widget's own chrome is only translated into these two; a visitor whose
+ * bot replies are in a third registered language reads English labels. That is
+ * a recorded product decision (D9), not an oversight.
+ */
+type WidgetLanguage = 'en' | 'lt';
 type WidgetView = 'messages' | 'chat';
 
 const copy = {
-  english: {
+  en: {
     assistant: 'AI Assistant',
     disclosure: "You're chatting with an AI assistant",
     human: 'Talk to a human',
@@ -43,6 +55,8 @@ const copy = {
     notice:
       'Messages you send are processed to answer your question and stored for a limited period.',
     noticeLink: 'Privacy policy',
+    settings: 'Settings',
+    language: 'Language',
     rights: 'Your data',
     exportData: 'Download my data',
     deleteData: 'Delete my data',
@@ -53,7 +67,7 @@ const copy = {
     deleteConfirm: 'Yes, delete everything',
     deleteDone: 'Your data has been deleted.',
   },
-  lithuanian: {
+  lt: {
     assistant: 'DI asistentas',
     disclosure: 'Jūs bendraujate su dirbtinio intelekto (DI) asistentu',
     human: 'Kalbėtis su žmogumi',
@@ -79,6 +93,8 @@ const copy = {
     notice:
       'Jūsų siunčiamos žinutės tvarkomos siekiant atsakyti į jūsų klausimą ir saugomos ribotą laiką.',
     noticeLink: 'Privatumo politika',
+    settings: 'Nustatymai',
+    language: 'Kalba',
     rights: 'Jūsų duomenys',
     exportData: 'Atsisiųsti mano duomenis',
     deleteData: 'Ištrinti mano duomenis',
@@ -115,7 +131,7 @@ function privacyPolicyUrl(): string {
 function formatRelativeTime(date: string, language: WidgetLanguage): string {
   const elapsed = Math.max(0, Date.now() - new Date(date).getTime());
   const minutes = Math.floor(elapsed / 60000);
-  const locale = language === 'lithuanian' ? 'lt' : 'en';
+  const locale = intlLocaleFor(language);
   const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   if (minutes < 60) return formatter.format(-Math.max(1, minutes), 'minute');
   const hours = Math.floor(minutes / 60);
@@ -153,13 +169,18 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<WidgetView>('messages');
   const [orgName, setOrgName] = useState('EuroBot');
-  const [language, setLanguage] = useState<WidgetLanguage>('english');
+  const [language, setLanguage] = useState<WidgetLanguage>('en');
   const [confirmHandoff, setConfirmHandoff] = useState(false);
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [rememberBusy, setRememberBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmErasure, setConfirmErasure] = useState(false);
-  const [rightsBusy, setRightsBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [enabledLanguages, setEnabledLanguages] = useState<string[]>([]);
+  // D2: in AI-only mode every *human* escape hatch is hidden. The
+  // AI-disclosure strip itself and every data-rights control stay -- Art.
+  // 50(1) disclosure is unconditional, and a tenant cannot switch off
+  // statutory rights.
+  const [humanHandoffEnabled, setHumanHandoffEnabled] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -182,7 +203,14 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
         const match = orgs.find((org) => org.enterprise_id === enterpriseId);
         if (!cancelled && match) {
           setOrgName(match.title);
-          setLanguage(match.default_language ?? 'english');
+          // Normalised because the server may still be holding a legacy
+          // `"lithuanian"` document, and because the widget only has copy for
+          // the two languages in `copy` above.
+          const code = normalizeLanguage(match.default_language);
+          setLanguage(code in copy ? (code as WidgetLanguage) : 'en');
+          // Drives whether the picker renders at all (D12).
+          setEnabledLanguages(match.enabled_languages ?? [code]);
+          setHumanHandoffEnabled(match.escalation_mode !== 'ai_only');
         }
       })
       .catch(() => {});
@@ -269,71 +297,32 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
     }
   }, [forgetChats, t.error]);
 
-  const handleExport = useCallback(async () => {
-    setRightsBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const data = await dataRightsApi.export();
-      // AI Act Art. 50(2): the transcript has to say which turns a machine
-      // produced. Every message already carries `ai_generated`, but a person
-      // opening the file should not have to infer what that key means, so the
-      // download leads with a plain-language note. Added client-side because
-      // it describes the file, not the stored record.
-      const marked = {
-        ai_disclosure: {
-          notice:
-            'Messages with "ai_generated": true were produced by an AI ' +
-            'assistant, not by a human.',
-          marking_method: 'metadata',
-          regulation: 'EU AI Act Art. 50(2)',
-        },
-        ...data,
-      };
-      // Handed straight to the browser as a file. The export is returned
-      // inline rather than stored behind a link, so there is no second copy
-      // of the person's data sitting anywhere waiting to be secured.
-      const blob = new Blob([JSON.stringify(marked, null, 2)], {
-        type: 'application/json',
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `my-data-${data.generated_at.slice(0, 10)}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      setNotice(t.exportDone);
-    } catch {
-      setError(t.error);
-    } finally {
-      setRightsBusy(false);
-    }
-  }, [t.error, t.exportDone]);
+  /**
+   * Called by the popover after a successful erasure. The identity is gone
+   * server-side, so the local credentials must go too or the next message
+   * would resume a session that no longer exists.
+   */
+  const handleErased = useCallback(() => {
+    removeStored(WIDGET_TOKEN_KEY);
+    removeStored(resumeKey(enterpriseId));
+    window.location.reload();
+  }, [enterpriseId]);
 
-  const handleErasure = useCallback(async () => {
-    setRightsBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      // Two calls: the confirmation token is what stops a captured widget
-      // token being enough on its own to destroy someone's data.
-      const { confirmation_token } = await dataRightsApi.requestErasureToken();
-      await dataRightsApi.erase(confirmation_token);
-      setConfirmErasure(false);
-      setNotice(t.deleteDone);
-      // The identity is gone server-side; drop the local credentials so the
-      // next message starts a genuinely new anonymous session.
-      removeStored(WIDGET_TOKEN_KEY);
-      removeStored(resumeKey(enterpriseId));
-      window.location.reload();
-    } catch {
-      setError(t.error);
-    } finally {
-      setRightsBusy(false);
-    }
-  }, [enterpriseId, t.deleteDone, t.error]);
+  /** Persists the visitor's picker choice on the conversation, so it survives
+   *  a reload and reaches the employee if the chat is escalated. */
+  const handleLanguageChange = useCallback(
+    async (code: string) => {
+      if (code in copy) setLanguage(code as WidgetLanguage);
+      if (activeConversation) {
+        const updated = await conversationsApi.setLanguage(
+          activeConversation.id,
+          code
+        );
+        setActiveConversationId(updated.id);
+      }
+    },
+    [activeConversation, setActiveConversationId]
+  );
 
   const isLoading = authLoading || (isAuthenticated && conversationsLoading);
 
@@ -365,6 +354,19 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
             </div>
             <button
               type="button"
+              onClick={() => setSettingsOpen((current) => !current)}
+              className="widget-header-action"
+              aria-label={t.settings}
+              title={t.settings}
+              aria-expanded={settingsOpen}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+              </svg>
+            </button>
+            <button
+              type="button"
               onClick={() => setOpen(false)}
               className="widget-header-action"
               aria-label={t.close}
@@ -374,6 +376,52 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                 <path d="M6 6l12 12M18 6 6 18" />
               </svg>
             </button>
+
+            {/* Rendered inside the shadow root, not portalled to
+                document.body: a portal would escape the injected widget.css
+                and inherit the host page's styles. */}
+            {settingsOpen && (
+              <UserSettingsPopover
+                surface="widget"
+                onClose={() => setSettingsOpen(false)}
+                canUseRights={isAuthenticated}
+                labels={{
+                  title: t.settings,
+                  language: t.language,
+                  human: t.human,
+                  exportData: t.exportData,
+                  deleteData: t.deleteData,
+                  remember: t.remember,
+                  rememberHint: t.rememberHint,
+                  forget: t.forget,
+                  remembered: t.remembered,
+                  deleteTitle: t.deleteTitle,
+                  deleteBody: t.deleteBody,
+                  deleteConfirm: t.deleteConfirm,
+                  cancel: t.cancel,
+                  exportDone: t.exportDone,
+                  deleteDone: t.deleteDone,
+                  error: t.error,
+                  close: t.close,
+                }}
+                language={{
+                  enabled: enabledLanguages,
+                  current: language,
+                  onChange: handleLanguageChange,
+                }}
+                onTalkToHuman={
+                  humanHandoffEnabled
+                    ? () => setConfirmHandoff(true)
+                    : undefined
+                }
+                remember={{
+                  isRemembered,
+                  onRemember: handleRemember,
+                  onForget: handleForget,
+                }}
+                onErased={handleErased}
+              />
+            )}
           </header>
 
           <div className="widget-disclosure" role="note">
@@ -381,9 +429,11 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
               <BotGlyph small />
               <span>{t.disclosure}</span>
             </div>
-            <button type="button" onClick={() => setConfirmHandoff(true)}>
-              {t.human}
-            </button>
+            {humanHandoffEnabled && (
+              <button type="button" onClick={() => setConfirmHandoff(true)}>
+                {t.human}
+              </button>
+            )}
           </div>
 
           {error && <p className="widget-error">{error}</p>}
@@ -449,53 +499,6 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                 </div>
 
                 <div className="widget-inbox-footer">
-                  <div className="widget-memory-card">
-                    {isRemembered ? (
-                      <div className="widget-memory-active">
-                        <span>{t.remembered}</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleForget()}
-                          disabled={rememberBusy}
-                        >
-                          {t.forget}
-                        </button>
-                      </div>
-                    ) : (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={false}
-                          disabled={rememberBusy || !isAuthenticated}
-                          onChange={(event) => {
-                            if (event.target.checked) void handleRemember();
-                          }}
-                        />
-                        <span>
-                          <strong>{t.remember}</strong>
-                          <small>{t.rememberHint}</small>
-                        </span>
-                      </label>
-                    )}
-                  </div>
-                  <div className="widget-rights">
-                    <span className="widget-rights-label">{t.rights}</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleExport()}
-                      disabled={rightsBusy || !isAuthenticated}
-                    >
-                      {t.exportData}
-                    </button>
-                    <button
-                      type="button"
-                      className="widget-rights-danger"
-                      onClick={() => setConfirmErasure(true)}
-                      disabled={rightsBusy || !isAuthenticated}
-                    >
-                      {t.deleteData}
-                    </button>
-                  </div>
                   <button
                     type="button"
                     className="widget-primary-cta"
@@ -560,42 +563,6 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                     disabled={handoffBusy}
                   >
                     {t.confirm}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-          {confirmErasure && (
-            <div className="widget-confirm-backdrop">
-              <div
-                className="widget-confirm"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="widget-erasure-title"
-              >
-                <span className="widget-confirm-icon widget-confirm-icon-danger">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
-                  </svg>
-                </span>
-                <h2 id="widget-erasure-title">{t.deleteTitle}</h2>
-                <p>{t.deleteBody}</p>
-                <div>
-                  <button
-                    type="button"
-                    className="widget-confirm-cancel"
-                    onClick={() => setConfirmErasure(false)}
-                    disabled={rightsBusy}
-                  >
-                    {t.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    className="widget-confirm-submit widget-confirm-danger"
-                    onClick={() => void handleErasure()}
-                    disabled={rightsBusy}
-                  >
-                    {t.deleteConfirm}
                   </button>
                 </div>
               </div>

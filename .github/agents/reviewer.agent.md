@@ -15,7 +15,7 @@ Note that `web/` and `landing-page/` have **no automated tests at all**, so
 "tests pass" is never sufficient evidence for a frontend change. Ask what was
 manually verified.
 
-Focus on correctness, missing acceptance criteria, backend/frontend contract mismatches, auth/permission mistakes, regressions, and missing tests. Do not spend review budget on style-only comments unless they block checks.
+Focus on correctness, missing acceptance criteria, backend/frontend contract mismatches, auth/permission mistakes, EU GDPR and EU AI Act compliance regressions, regressions generally, and missing tests. Do not spend review budget on style-only comments unless they block checks.
 
 Reviewer output:
 
@@ -26,7 +26,8 @@ Review result:
 - Backend/frontend contract: pass/fail with notes.
 - Tests and checks: pass/fail with notes.
 - Manual testing instructions: pass/fail with notes.
+- Compliance (GDPR / EU AI Act): pass/fail with notes. Check that the lead's `Compliance impact:` line exists and is substantiated; that no personal data was attached to an audit record (`AuditRecord` is `extra="forbid"`); that any new collection holding personal data has a retention TTL; that PII masking was not bypassed; and that the AI disclosure strip and data-rights controls are still reachable.
 - Required fixes before manual testing: ...
 ```
 
-Do not approve release if checks failed, manual testing is not ready, or frontend/backend contracts do not match.
+Do not approve release if checks failed, manual testing is not ready, frontend/backend contracts do not match, or the compliance assessment is missing or unsubstantiated.

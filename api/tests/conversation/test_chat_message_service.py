@@ -21,14 +21,13 @@ from app.api.conversation.chat_message_models import (
 from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.conversation.conversation_models import ConversationStatus
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsResponse,
     PlanType,
 )
 from app.api.user.models import UserRole
 from app.config import config
 from tests.audit.steps import mock_audit_service
-from tests.pii.steps import mock_pii_service
+from tests.pii.steps import VALID_EMAILS, mock_pii_service
 
 
 class TestChatMessageService:
@@ -67,7 +66,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         service = ChatMessageService(
@@ -81,7 +80,7 @@ class TestChatMessageService:
 
         result = await service._response_language_for("ent_1", "What did I ask before?")
 
-        assert_that(result, equal_to("lithuanian"))
+        assert_that(result, equal_to("lt"))
 
     @pytest.mark.asyncio
     async def test_given_explicit_english_request_when_resolving_response_language_then_uses_english(
@@ -93,7 +92,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         service = ChatMessageService(
@@ -109,7 +108,99 @@ class TestChatMessageService:
             "ent_1", "Please answer in English."
         )
 
-        assert_that(result, equal_to("english"))
+        assert_that(result, equal_to("en"))
+
+    @pytest.mark.asyncio
+    async def test_given_conversation_language_when_resolving_then_outranks_org_default(
+        self,
+    ):
+        mock_org_settings_service = MagicMock()
+        mock_org_settings_service.get_by_enterprise_id = AsyncMock(
+            return_value=OrgSettingsResponse(
+                id="settings_1",
+                enterprise_id="ent_1",
+                title="Test Org",
+                default_language="en",
+                enabled_languages=["en", "lt"],
+            )
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "What are your hours?", conversation={"language": "lt"}
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_conversation_language_then_outranks_in_message_detection(
+        self,
+    ):
+        """A visitor who picked Lithuanian should not be flipped back to
+        English because they pasted an English error message."""
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1",
+            "Please answer in English.",
+            conversation={"language": "lt"},
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_legacy_conversation_language_then_normalized(self):
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "hello", conversation={"language": "lithuanian"}
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_settings_unavailable_then_falls_back_to_text_detection(self):
+        """Last resort in the resolution order, reached only when the org
+        settings cannot be loaded at all."""
+        mock_org_settings_service = MagicMock()
+        mock_org_settings_service.get_by_enterprise_id = AsyncMock(
+            side_effect=RuntimeError("settings unavailable")
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "Sveiki, ar galite padėti?"
+        )
+
+        assert_that(result, equal_to("lt"))
 
     def test_given_lithuanian_handoff_message_then_uses_customer_service_specialist_role(
         self,
@@ -123,7 +214,7 @@ class TestChatMessageService:
             mock_audit_service(),
         )
 
-        result = service._handoff_message_for("lithuanian")
+        result = service._handoff_message_for("lt")
 
         assert_that(result, contains_string("klientų aptarnavimo specialistu"))
         assert_that("pagalbos specialist" in result, is_(False))
@@ -326,7 +417,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         mock_org_settings_service.add_usage_cost = AsyncMock()
@@ -481,7 +572,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         mock_org_settings_service.add_usage_cost = AsyncMock()
@@ -554,7 +645,7 @@ class TestChatMessageService:
 
         mock_message_repo.get_recent_for_context.assert_awaited_once_with("conv_1")
         assert_that(captured_history, equal_to(recent_history))
-        assert_that(captured_response_language, equal_to("lithuanian"))
+        assert_that(captured_response_language, equal_to("lt"))
         assert_that(events, has_length(2))
         # The conversation's tenant must reach both the chain construction and
         # the retrieval call - it is what scopes the vector search.
@@ -1165,3 +1256,213 @@ class TestChatMessageService:
         saved_message = mock_message_repo.create.await_args_list[-1].args[0]
         assert_that(saved_message["sources"], has_length(1))
         assert_that("#source?" in saved_message["content"], is_(True))
+
+
+class TestLithuanianHandoffPhrases:
+    """
+    Moved here when `test_rights_commands.py` was deleted with the slash
+    commands. `_is_live_support_request` survives that deletion: a visitor
+    typing "connect me to a person" is expressing intent in ordinary language,
+    and that keeps working whether or not they find the button.
+    """
+
+    @staticmethod
+    def _service() -> ChatMessageService:
+        return ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "noriu kalbėti su žmogumi",
+            "sujunkite mane su žmogumi",
+            "ar galiu gauti operatoriaus pagalbą",
+            "noriu konsultanto",
+            "klientų aptarnavimas prašau",
+            "reikia gyvo žmogaus",
+        ],
+    )
+    def test_given_lithuanian_request_then_detected_as_handoff(self, message):
+        """
+        Lithuania is the primary market. Before these patterns existed, the
+        human-escape route was only reachable by users who happened to type in
+        English.
+        """
+        assert self._service()._is_live_support_request(message) is True
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "kokia jūsų darbo laiko trukmė",
+            "kiek kainuoja prenumerata",
+            f"mano el. paštas yra {VALID_EMAILS[0]}",
+        ],
+    )
+    def test_given_ordinary_lithuanian_question_then_not_a_handoff(self, message):
+        assert self._service()._is_live_support_request(message) is False
+
+
+class TestSlashCommandsAreOrdinaryMessages:
+    """
+    The commands are gone (epic 03). Typing one must now be an ordinary chat
+    message that reaches the model, not an intercepted directive.
+    """
+
+    @pytest.mark.parametrize(
+        "command", ["/mydata", "/deletemydata", "/human", "  /MyData  "]
+    )
+    def test_given_a_former_command_then_no_interception_hook_exists(self, command):
+        service = TestLithuanianHandoffPhrases._service()
+
+        assert not hasattr(service, "_match_command")
+        assert not hasattr(service, "_handle_command")
+
+    def test_given_answer_type_enum_then_rights_directives_are_gone(self):
+        assert not hasattr(AnswerType, "DATA_EXPORT_OFFER")
+        assert not hasattr(AnswerType, "DATA_ERASURE_OFFER")
+
+    def test_given_audit_action_enum_then_rights_command_member_survives(self):
+        """Deliberately kept: the audit log is append-only and hash-chained, so
+        historical records naming this action must still deserialise."""
+        from app.api.audit.models import AuditAction
+
+        assert AuditAction.RIGHTS_COMMAND.value == "rights.command"
+
+
+def _settings(**overrides) -> OrgSettingsResponse:
+    defaults = dict(
+        id="settings_1",
+        enterprise_id="ent_1",
+        title="Test Org",
+        default_language="en",
+        enabled_languages=["en"],
+    )
+    defaults.update(overrides)
+    return OrgSettingsResponse(**defaults)
+
+
+def _service_with_settings(settings: OrgSettingsResponse) -> ChatMessageService:
+    org_settings_service = MagicMock()
+    org_settings_service.get_by_enterprise_id = AsyncMock(return_value=settings)
+    return ChatMessageService(
+        MagicMock(),
+        MagicMock(),
+        org_settings_service,
+        MagicMock(),
+        mock_pii_service(),
+        mock_audit_service(),
+    )
+
+
+class TestUnansweredOutcome:
+    """
+    The single helper that all five unanswered paths go through.
+
+    Before it, `stream_assistant_response` hand-built a handoff proposal in
+    five places -- the live-support phrase, the trial reply-cost limit, RAG
+    chain init failure, an empty model response, and the catch-all around the
+    streaming loop. Consulting the escalation mode in one place is what makes
+    the mode switch apply everywhere rather than only on the happy path.
+    """
+
+    @pytest.mark.asyncio
+    async def test_given_handoff_mode_then_proposes_a_person(self):
+        service = _service_with_settings(_settings())
+
+        content, response_type, answer_type = await service._unanswered_outcome(
+            "ent_1", "en"
+        )
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))
+        assert_that(response_type, equal_to(AssistantResponseType.NOT_ANSWERED))
+        assert_that(content, contains_string("support specialist"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_mode_then_returns_the_org_fallback(self):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                fallback_messages={"en": "We will follow up by email."},
+            )
+        )
+
+        content, response_type, answer_type = await service._unanswered_outcome(
+            "ent_1", "en"
+        )
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("We will follow up by email."))
+        # Still NOT_ANSWERED: the assistant genuinely did not answer. Only the
+        # answer_type changes, which is what stops the client popping the
+        # handoff modal.
+        assert_that(response_type, equal_to(AssistantResponseType.NOT_ANSWERED))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_mode_then_fallback_is_per_language(self):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                enabled_languages=["en", "lt"],
+                fallback_messages={"en": "English fallback", "lt": "Lietuviškas"},
+            )
+        )
+
+        content, _, answer_type = await service._unanswered_outcome("ent_1", "lt")
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("Lietuviškas"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_with_no_message_for_language_then_falls_back_to_default(
+        self,
+    ):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                enabled_languages=["en", "lt"],
+                fallback_messages={"en": "English fallback"},
+            )
+        )
+
+        content, _, answer_type = await service._unanswered_outcome("ent_1", "lt")
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("English fallback"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_with_no_messages_at_all_then_proposes_a_person(self):
+        """Save validation makes this unreachable through the API. If it
+        happens anyway, offering a person beats leaving the visitor with
+        nothing."""
+        service = _service_with_settings(
+            _settings(escalation_mode="ai_only", fallback_messages={})
+        )
+
+        _, _, answer_type = await service._unanswered_outcome("ent_1", "en")
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))
+
+    @pytest.mark.asyncio
+    async def test_given_settings_unreadable_then_proposes_a_person(self):
+        org_settings_service = MagicMock()
+        org_settings_service.get_by_enterprise_id = AsyncMock(
+            side_effect=RuntimeError("settings unavailable")
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        _, _, answer_type = await service._unanswered_outcome("ent_1", "en")
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))

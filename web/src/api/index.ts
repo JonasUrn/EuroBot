@@ -4,6 +4,12 @@ export { messagesApi } from './messages';
 export { authApi } from './auth';
 export { documentsApi } from './documents';
 export { usersApi, dataRightsApi } from './users';
+export {
+  notificationsApi,
+  type Notification,
+  type NotificationType,
+  type NotificationListResponse,
+} from './notifications';
 export type {
   DataExport,
   ExportedConversation,
@@ -25,6 +31,8 @@ export type {
 export type {
   OrgSettings,
   OrgSettingsPublic,
+  OrgSettingsLanguagePatch,
+  EscalationMode,
   UsageSummary,
   PrivacyPosture,
 } from './orgSettings';

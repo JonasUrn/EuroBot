@@ -48,6 +48,14 @@ Responsibilities:
 
 - Read the relevant files and current project scripts.
 - Restate the task in one or two sentences.
+- **Assess every feature or change for EU GDPR and EU AI Act compatibility
+  before editing files.** If the requested approach would create a compliance
+  conflict, stop before editing and surface the specific issue together with a
+  compliant alternative — do not silently pick the compliant variant, and do not
+  silently implement the non-compliant one. If a compliance question is
+  genuinely open, ask it rather than assuming. Never present a technical change
+  as legal certification. Reference: `docs/compliance/eu-compliance-plan.md`.
+  The result is a mandatory section of the plan below, not an afterthought.
 - Convert acceptance criteria into a checklist.
 - Identify likely backend and frontend files to edit.
 - Choose the test strategy for each touched repository.
@@ -66,6 +74,14 @@ Implementation steps:
 
 1. ...
 2. ...
+
+Compliance (mandatory — GDPR / EU AI Act):
+
+- Personal data touched: ...
+- Controls affected (PII masking, consent, audit, retention TTL, AI disclosure,
+  data-subject rights): ...
+- Conflicts found and the compliant alternative proposed, or "none": ...
+- Open questions to ask before implementing: ...
 
 Validation:
 
@@ -129,6 +145,11 @@ Responsibilities:
 - Check every acceptance criterion against the final code.
 - Check API contract consistency between backend responses and frontend usage.
 - Check tests cover the changed behavior at the right level.
+- Check the plan's compliance section against what was actually built: no
+  personal data attached to an audit record (`AuditRecord` is `extra="forbid"`),
+  a retention TTL in `app/api/infrastructure/indexes.py` for any new collection
+  holding personal data, PII masking not bypassed, and the AI disclosure strip
+  and data-subject rights controls still reachable.
 - Confirm automated checks and manual-test instructions are complete.
 
 Reviewer output:
@@ -139,6 +160,7 @@ Review result:
 - Acceptance criteria: pass/fail with notes.
 - Backend/frontend contract: pass/fail with notes.
 - Tests and checks: pass/fail with notes.
+- Compliance (GDPR / EU AI Act): pass/fail with notes.
 - Required fixes before manual testing: ...
 ```
 
@@ -265,6 +287,10 @@ Flag these to the user rather than proceeding silently:
 
 - [ ] Task and acceptance criteria are understood.
 - [ ] Plan is written.
+- [ ] EU GDPR and EU AI Act impact is assessed **before** any file was edited,
+      and the plan records the outcome. Conflicts were surfaced with a compliant
+      alternative rather than silently resolved. No technical change is
+      presented as legal certification.
 - [ ] Backend impact is assessed.
 - [ ] Frontend impact is assessed.
 - [ ] Code is changed in every required project directory.

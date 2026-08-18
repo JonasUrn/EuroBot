@@ -59,7 +59,7 @@ class TestRAGChain:
     ):
         result = detect_supported_language("Sveiki, ar galite padėti?")
 
-        assert_that(result, equal_to("lithuanian"))
+        assert_that(result, equal_to("lt"))
 
     def test_given_lithuanian_no_data_response_when_determining_type_then_not_answered(
         self,
@@ -75,7 +75,7 @@ class TestRAGChain:
     def test_given_lithuanian_no_documents_response_then_uses_customer_service_specialist_role(
         self,
     ):
-        result = LangChainConfig.NO_DOCUMENTS_RESPONSE_BY_LANGUAGE["lithuanian"]
+        result = LangChainConfig.no_documents_response("lt")
 
         assert_that(result, contains_string("klientų aptarnavimo specialistu"))
         assert_that("pagalbos" in result, is_(False))

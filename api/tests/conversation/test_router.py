@@ -475,6 +475,167 @@ class TestChatMessageRouter:
         assert_that(response.status_code, equal_to(404))
 
 
+class TestConversationLanguage:
+    """`PATCH /conversations/{id}/language` -- the visitor's picker.
+
+    The value is stored on the conversation rather than in the browser so the
+    choice survives a reload, means "from this point on" without extra
+    plumbing, and reaches the assigned employee through the object the inbox
+    already renders.
+    """
+
+    @pytest.mark.asyncio
+    async def test_given_new_conversation_then_language_seeded_from_org_default(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "lt", "enabled_languages": ["en", "lt"]}},
+        )
+
+        response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+
+        assert_that(response.status_code, equal_to(201))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_enabled_language_when_patching_then_returns_200_with_language(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_legacy_language_value_when_patching_then_normalized(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language",
+            json={"language": "lithuanian"},
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_language_not_enabled_for_org_when_patching_then_returns_400(
+        self, user_client, test_db
+    ):
+        """Registry membership is not enough. A visitor must not be able to
+        select a language the organisation has not turned on -- in AI-only mode
+        that is also the language with no fallback message written for it."""
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+
+        assert_that(response.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_unregistered_language_when_patching_then_returns_422(
+        self, user_client
+    ):
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "pl"}
+        )
+
+        assert_that(response.status_code, equal_to(422))
+
+    @pytest.mark.asyncio
+    async def test_given_other_users_conversation_when_patching_then_returns_403(
+        self, user_client, make_authenticated_client
+    ):
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+        other_user = await make_authenticated_client(UserRole.USER)
+
+        response = await other_user.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "en"}
+        )
+
+        assert_that(response.status_code, equal_to(403))
+
+    @pytest.mark.asyncio
+    async def test_given_nonexistent_conversation_when_patching_then_returns_404(
+        self, user_client
+    ):
+        response = await user_client.patch(
+            "/conversations/507f1f77bcf86cd799439011/language",
+            json={"language": "en"},
+        )
+
+        assert_that(response.status_code, equal_to(404))
+
+    @pytest.mark.asyncio
+    async def test_given_employee_listing_org_conversations_then_sees_language(
+        self, user_client, employee_client, test_db
+    ):
+        """The employee gets the visitor's choice with no extra call, which is
+        the whole reason the field lives on the conversation."""
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+        await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+        await user_client.post(f"/conversations/{conversation_id}/open")
+
+        response = await employee_client.get(
+            "/conversations/organization",
+            params={"scope": "mine_or_unassigned"},
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        row = next(
+            c for c in response.json()["conversations"] if c["id"] == conversation_id
+        )
+        assert_that(row["language"], equal_to("lt"))
+
+
 class TestConversationOpen:
     @pytest.mark.asyncio
     async def test_given_bot_conversation_when_user_opens_then_returns_200(
@@ -1015,3 +1176,256 @@ class TestAnonymousConversationRouter:
         response = await anonymous_client.get("/conversations/organization")
 
         assert_that(response.status_code, equal_to(403))
+
+
+class TestAssignmentHardening:
+    """Epic 04 Part C. Four gaps, all verified in the code rather than
+    hypothesised."""
+
+    @staticmethod
+    async def _escalated(user_client) -> str:
+        create = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create.json()["id"]
+        await user_client.post(f"/conversations/{conversation_id}/open")
+        return conversation_id
+
+    # --- C1: admins could not reply at all ---
+
+    @pytest.mark.asyncio
+    async def test_given_unassigned_conversation_when_admin_replies_then_200(
+        self, user_client, make_authenticated_client
+    ):
+        conversation_id = await self._escalated(user_client)
+        admin = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await admin.post(
+            f"/conversations/{conversation_id}/messages/employee",
+            json={"content": "Stepping in here."},
+        )
+
+        assert_that(response.status_code, equal_to(201))
+
+    @pytest.mark.asyncio
+    async def test_given_admin_reply_then_assignment_is_left_untouched(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        """D15. An admin stepping in does not claim the ticket and does not
+        steal it from the assigned employee."""
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        admin = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await admin.post(
+            f"/conversations/{conversation_id}/messages/employee",
+            json={"content": "Adding context."},
+        )
+
+        assert_that(response.status_code, equal_to(201))
+        after = await admin.get(f"/conversations/{conversation_id}")
+        assert_that(
+            after.json()["assigned_employee_id"], equal_to(employee_client.user.id)
+        )
+
+    @pytest.mark.asyncio
+    async def test_given_other_enterprise_when_admin_replies_then_403(
+        self, user_client, make_authenticated_client
+    ):
+        conversation_id = await self._escalated(user_client)
+        # An explicit foreign enterprise: `make_authenticated_client` defaults
+        # to the shared test enterprise, which would not be cross-tenant at all.
+        outsider = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_someone_else"
+        )
+
+        response = await outsider.post(
+            f"/conversations/{conversation_id}/messages/employee",
+            json={"content": "Not mine."},
+        )
+
+        assert_that(response.status_code, equal_to(403))
+
+    @pytest.mark.asyncio
+    async def test_given_unassigned_conversation_when_employee_replies_then_403(
+        self, user_client, employee_client
+    ):
+        """The employee rule is unchanged."""
+        conversation_id = await self._escalated(user_client)
+
+        response = await employee_client.post(
+            f"/conversations/{conversation_id}/messages/employee",
+            json={"content": "Not mine to answer."},
+        )
+
+        assert_that(response.status_code, equal_to(403))
+
+    # --- C2: reassign ---
+
+    @pytest.mark.asyncio
+    async def test_given_assigned_conversation_when_admin_reassigns_then_200(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        admin = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id=user_client.enterprise_id
+        )
+        other = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await admin.post(
+            f"/conversations/{conversation_id}/reassign",
+            json={"employee_id": other.user.id},
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["assigned_employee_id"], equal_to(other.user.id))
+
+    @pytest.mark.asyncio
+    async def test_given_reassign_then_no_specialist_unavailable_message_is_sent(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        """`unassign` injects a visitor-facing "this specialist is no longer
+        available" message. A reassign must not: the ticket goes straight to
+        another agent, so telling the customer otherwise would be false."""
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        admin = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id=user_client.enterprise_id
+        )
+        other = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+
+        await admin.post(
+            f"/conversations/{conversation_id}/reassign",
+            json={"employee_id": other.user.id},
+        )
+
+        history = await admin.get(f"/conversations/{conversation_id}/messages")
+        contents = " ".join(m["content"] for m in history.json()["messages"])
+        assert_that("no longer available" in contents, equal_to(False))
+
+    @pytest.mark.asyncio
+    async def test_given_employee_when_reassigning_then_403(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        other = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await other.post(
+            f"/conversations/{conversation_id}/reassign",
+            json={"employee_id": other.user.id},
+        )
+
+        assert_that(response.status_code, equal_to(403))
+
+    @pytest.mark.asyncio
+    async def test_given_admin_when_unassigning_another_agents_ticket_then_200(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        """Previously impossible: `unassign` demanded the caller *be* the
+        assignee, so a ticket held by someone who had gone home was stuck."""
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        admin = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await admin.post(f"/conversations/{conversation_id}/unassign")
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["assigned_employee_id"], none())
+        assert_that(response.json()["status"], equal_to("open"))
+
+    @pytest.mark.asyncio
+    async def test_given_employee_when_unassigning_another_agents_ticket_then_403(
+        self, user_client, employee_client, make_authenticated_client
+    ):
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        other = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+
+        response = await other.post(f"/conversations/{conversation_id}/unassign")
+
+        assert_that(response.status_code, equal_to(403))
+
+    # --- C3: the race ---
+
+    @pytest.mark.asyncio
+    async def test_given_concurrent_assign_then_exactly_one_winner(
+        self, user_client, make_authenticated_client
+    ):
+        """
+        The guard is part of the update filter, not a read the service does
+        first. With read-then-write both agents pass the "already assigned?"
+        check and the second write silently wins.
+        """
+        import asyncio
+
+        conversation_id = await self._escalated(user_client)
+        first = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+        second = await make_authenticated_client(
+            UserRole.EMPLOYEE, enterprise_id=user_client.enterprise_id
+        )
+
+        responses = await asyncio.gather(
+            first.post(f"/conversations/{conversation_id}/assign"),
+            second.post(f"/conversations/{conversation_id}/assign"),
+        )
+
+        codes = sorted(r.status_code for r in responses)
+        assert_that(codes, equal_to([200, 409]))
+
+    # --- C4: audit ---
+
+    @pytest.mark.asyncio
+    async def test_given_assign_and_unassign_then_both_are_audited(
+        self, user_client, employee_client, audit_db
+    ):
+        """Who was given access to which customer's conversation, and when, is
+        exactly the question an audit log exists to answer."""
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+        await employee_client.post(f"/conversations/{conversation_id}/unassign")
+
+        records = (
+            await audit_db["audit_log"]
+            .find({"resource_id": conversation_id})
+            .to_list(length=50)
+        )
+        actions = {record["action"] for record in records}
+
+        assert "conversation.assign" in actions
+        assert "conversation.unassign" in actions
+
+    @pytest.mark.asyncio
+    async def test_given_audit_record_then_carries_no_personal_data(
+        self, user_client, employee_client, audit_db
+    ):
+        """`AuditRecord` is `extra="forbid"`, which mechanically prevents
+        message text or a customer email riding along."""
+        conversation_id = await self._escalated(user_client)
+        await employee_client.post(f"/conversations/{conversation_id}/assign")
+
+        record = await audit_db["audit_log"].find_one(
+            {"resource_id": conversation_id, "action": "conversation.assign"}
+        )
+
+        assert record is not None
+        assert "content" not in record
+        assert "email" not in record
+        assert "preview_text" not in record

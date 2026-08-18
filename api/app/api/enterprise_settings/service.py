@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
+    EscalationMode,
     OrgSettingsPatch,
     OrgSettingsPublicResponse,
     OrgSettingsResponse,
@@ -17,6 +17,10 @@ from app.api.enterprise_settings.repository import OrgSettingsRepository
 from app.api.infrastructure.cost_calculator import (
     TRIAL_EMBEDDING_LIMIT_USD,
     TRIAL_REPLY_LIMIT_USD,
+)
+from app.api.infrastructure.languages import (
+    DEFAULT_LANGUAGE_CODE,
+    normalize_language,
 )
 from app.api.user.models import UserRole
 from app.config import config
@@ -38,9 +42,9 @@ class OrgSettingsService:
                 enterprise_id=r["enterprise_id"],
                 title=r["title"],
                 logo=r.get("logo"),
-                default_language=DefaultLanguage(
-                    r.get("default_language", DefaultLanguage.ENGLISH.value)
-                ),
+                default_language=_read_default_language(r),
+                enabled_languages=_read_enabled_languages(r),
+                escalation_mode=_read_escalation_mode(r),
             )
             for r in results
         ]
@@ -61,7 +65,10 @@ class OrgSettingsService:
         doc = {
             "enterprise_id": enterprise_id,
             "title": title,
-            "default_language": DefaultLanguage.ENGLISH.value,
+            "default_language": DEFAULT_LANGUAGE_CODE,
+            "enabled_languages": [DEFAULT_LANGUAGE_CODE],
+            "escalation_mode": EscalationMode.HUMAN_HANDOFF.value,
+            "fallback_messages": {},
             "logo": None,
             "allow_anonymous_reference_docs": False,
             "allow_logged_in_reference_docs": False,
@@ -96,7 +103,13 @@ class OrgSettingsService:
         if patch.title is not None:
             update_doc["title"] = patch.title
         if patch.default_language is not None:
-            update_doc["default_language"] = patch.default_language.value
+            update_doc["default_language"] = patch.default_language
+        if patch.enabled_languages is not None:
+            update_doc["enabled_languages"] = patch.enabled_languages
+        if patch.escalation_mode is not None:
+            update_doc["escalation_mode"] = patch.escalation_mode.value
+        if patch.fallback_messages is not None:
+            update_doc["fallback_messages"] = patch.fallback_messages
         if patch.logo is not None:
             update_doc["logo"] = patch.logo
         if patch.allow_anonymous_reference_docs is not None:
@@ -132,6 +145,65 @@ class OrgSettingsService:
             and not resulting_logged_in_access
         ):
             update_doc["allow_reference_highlights"] = False
+
+        # The full default-in-enabled invariant, resolved against what the
+        # document will actually hold after this patch. `OrgSettingsPatch`
+        # can only check the case where both fields arrive together; narrowing
+        # `enabled_languages` on its own is the case that would otherwise
+        # strand the stored default outside the list.
+        if "default_language" in update_doc or "enabled_languages" in update_doc:
+            resulting_enabled = update_doc.get(
+                "enabled_languages", _read_enabled_languages(existing)
+            )
+            resulting_default = update_doc.get(
+                "default_language", _read_default_language(existing)
+            )
+            if resulting_default not in resulting_enabled:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Default language '{resulting_default}' is not in the "
+                        f"enabled languages {resulting_enabled}"
+                    ),
+                )
+
+        # D3, the compliance gate on AI-only mode. A dead end -- the bot
+        # cannot answer and offers no route onward -- is made structurally
+        # impossible rather than left to whoever fills in the settings form.
+        #
+        # Checked against the resulting document, not just the patch, so
+        # enabling a new language while already in AI-only mode blocks the
+        # save until its message is written. That is intended: the settings
+        # screen puts the language list and the message fields together for
+        # exactly this reason.
+        resulting_mode = update_doc.get(
+            "escalation_mode",
+            existing.get("escalation_mode", EscalationMode.HUMAN_HANDOFF.value),
+        )
+        if resulting_mode == EscalationMode.AI_ONLY.value and (
+            "escalation_mode" in update_doc
+            or "fallback_messages" in update_doc
+            or "enabled_languages" in update_doc
+        ):
+            resulting_messages = update_doc.get(
+                "fallback_messages", existing.get("fallback_messages", {}) or {}
+            )
+            resulting_languages = update_doc.get(
+                "enabled_languages", _read_enabled_languages(existing)
+            )
+            missing = [
+                code
+                for code in resulting_languages
+                if not (resulting_messages.get(code) or "").strip()
+            ]
+            if missing:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "AI-only mode needs a fallback message for every "
+                        f"enabled language. Missing: {', '.join(missing)}"
+                    ),
+                )
 
         if not update_doc:
             raise HTTPException(
@@ -280,9 +352,10 @@ class OrgSettingsService:
             id=data["id"],
             enterprise_id=data["enterprise_id"],
             title=data["title"],
-            default_language=DefaultLanguage(
-                data.get("default_language", DefaultLanguage.ENGLISH.value)
-            ),
+            default_language=_read_default_language(data),
+            enabled_languages=_read_enabled_languages(data),
+            escalation_mode=_read_escalation_mode(data),
+            fallback_messages=_read_fallback_messages(data),
             plan_type=self._plan_type(data),
             usage_embedding_cost=float(data.get("usage_embedding_cost", 0.0)),
             usage_reply_cost=float(data.get("usage_reply_cost", 0.0)),
@@ -305,6 +378,52 @@ class OrgSettingsService:
                 )
             ),
         )
+
+
+def _read_escalation_mode(data: dict) -> EscalationMode:
+    """Read-time default. An org created before this field existed behaves
+    exactly as it did: it proposes a human handoff."""
+    try:
+        return EscalationMode(
+            data.get("escalation_mode", EscalationMode.HUMAN_HANDOFF.value)
+        )
+    except ValueError:
+        return EscalationMode.HUMAN_HANDOFF
+
+
+def _read_fallback_messages(data: dict) -> dict[str, str]:
+    stored = data.get("fallback_messages") or {}
+    return {
+        normalize_language(code): text
+        for code, text in stored.items()
+        if (text or "").strip()
+    }
+
+
+def _read_default_language(data: dict) -> str:
+    """Read-time normalisation, the repo's established substitute for a
+    migration: a document written as `"english"` reads back as `"en"`."""
+    return normalize_language(data.get("default_language"))
+
+
+def _read_enabled_languages(data: dict) -> list[str]:
+    """
+    Enabled languages, defaulting to the org's own default rather than to
+    English.
+
+    An org created before this field existed has exactly one working language --
+    whatever `default_language` says -- so defaulting to `["en"]` would claim a
+    Lithuanian-only install supports English, and defaulting to the full
+    registry would enable languages nobody configured.
+    """
+    default = _read_default_language(data)
+    stored = data.get("enabled_languages")
+    if not stored:
+        return [default]
+    codes = list(dict.fromkeys(normalize_language(code) for code in stored))
+    if default not in codes:
+        codes.insert(0, default)
+    return codes
 
 
 def _serialize_dt(value) -> str | None:

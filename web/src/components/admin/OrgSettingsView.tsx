@@ -11,6 +11,7 @@ import {
   Spinner,
   labelClass,
 } from '@/components/ui';
+import { LanguageSettingsCard } from './LanguageSettingsCard';
 import { UsageDashboard } from './UsageDashboard';
 
 interface OrgSettingsViewProps {
@@ -173,6 +174,7 @@ export function OrgSettingsView({
                   )}
                 </form>
               </Card>
+              <LanguageSettingsCard canEdit={canEdit} />
               {onOpenInstall && (
                 <Card className="p-5 md:hidden">
                   <h2 className="text-[15px] font-semibold">

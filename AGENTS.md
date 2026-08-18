@@ -35,8 +35,23 @@ Read-only git commands are fine and encouraged for reporting state:
 `git status`, `git diff`, `git log`, `git branch --show-current`,
 `git show`, `git ls-files`.
 
-This policy overrides conflicting Git-authorization language in nested files
-(`api/AGENTS.md`, `.github/agents/*.agent.md`).
+---
+
+## Precedence
+
+Rules in this file override conflicting instructions in nested agent files
+(`api/AGENTS.md`, `.github/agents/*.agent.md`, `api/.agents/*.md`) on **any**
+topic, not only Git. A nested file may add detail, name traps specific to its
+area, or be stricter; it may not relax a rule stated here.
+
+Two rules must never be diluted downstream:
+
+- **Git policy** above — no staging, committing or pushing without explicit
+  authorization.
+- **Compliance** — the GDPR / EU AI Act assessment in `## Working style` item 2.
+
+If a nested file appears to contradict either, this file wins and the nested
+file is wrong; say so rather than following it.
 
 ---
 
@@ -113,6 +128,22 @@ run backend commands from `api/`). LangChain RAG lives in
 `app/api/infrastructure/langchain/`. Tests are async-first using
 `httpx.AsyncClient` + `ASGITransport`, with builders in `tests/**/steps.py`.
 
+Five slices carry the compliance controls, and a change that touches personal
+data almost always belongs in one of them rather than in a new parallel
+implementation:
+
+| Slice | What it owns |
+| --- | --- |
+| `app/api/pii/` | Presidio-based masking, placeholder rehydration, the streaming partial-placeholder guard |
+| `app/api/consent/` | Consent records (`chat_history_persistence` and friends) |
+| `app/api/audit/` | Hash-chained append-only audit log. `AuditRecord` is `extra="forbid"` on purpose — attaching personal data is a validation error |
+| `app/api/security/` | Abuse/anomaly detection, incident records, alerting |
+| `app/api/ai_marking/` | Art. 50 AI disclosure and content marking |
+
+Retention TTLs live in `app/api/infrastructure/indexes.py`. A new collection
+holding personal data needs an entry there; the audit and incident collections
+deliberately have **no** TTL.
+
 CORS is **not** FastAPI's stock middleware — `app/api/infrastructure/cors.py`
 implements `DynamicCORSMiddleware`, which allows the configured static origins
 *plus* per-enterprise widget origins looked up live from MongoDB. Preserve that
@@ -150,11 +181,22 @@ Do not re-enable them without being asked.
 ## Working style
 
 1. Clarify the task and acceptance criteria before changing files.
-2. Before implementing any feature or change, assess it for EU GDPR and EU AI
-   Act compatibility. If the requested approach would create a compliance
-   conflict, stop before editing and surface the specific issue together with a
-   compliant solution. Technical changes must not be presented as legal
-   certification.
+2. **Compliance gate.** Assess every feature or change for EU GDPR and EU AI Act
+   compatibility **before** editing files. If the requested approach would
+   create a compliance conflict, **stop before editing** and surface the
+   specific issue together with a compliant alternative — do not silently pick
+   the compliant variant, and do not silently implement the non-compliant one.
+   If a compliance question is genuinely open, ask it rather than assuming.
+   Never present a technical change as legal certification.
+
+   The controls this repo already ships, and which a change must not quietly
+   break: PII masking (`app/api/pii/`), consent records
+   (`app/api/consent/`), the hash-chained audit log (`app/api/audit/`),
+   retention TTLs (`app/api/infrastructure/indexes.py`), Art. 50 AI disclosure
+   and marking (`app/api/ai_marking/`, the widget disclosure strip), and the
+   in-product data-subject rights routes under `app/api/user/`. The substantive
+   reference is `docs/compliance/eu-compliance-plan.md`;
+   `docs/compliance/jira-tasks.md` tracks status and known gaps.
 3. Keep changes scoped to what was asked.
 4. Add or update tests that prove the criteria — backend only, since the
    frontends have no test infrastructure.

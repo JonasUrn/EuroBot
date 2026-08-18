@@ -1,17 +1,6 @@
 export type MessageRole = 'user' | 'assistant' | 'employee';
 export type ResponseType = 'answered' | 'neutral' | 'not_answered' | null;
-/**
- * `data_export_offer` and `data_erasure_offer` are directives emitted by the
- * in-chat rights commands (/mydata, /deletemydata). They carry no data
- * themselves -- the client acts on one by calling the authenticated
- * /users/me endpoints.
- */
-export type AnswerType =
-  | 'answer'
-  | 'handoff_proposal'
-  | 'data_export_offer'
-  | 'data_erasure_offer'
-  | null;
+export type AnswerType = 'answer' | 'handoff_proposal' | null;
 
 export interface ChatMessage {
   id: string;

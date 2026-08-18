@@ -26,6 +26,7 @@ from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.conversation.conversation_models import (
     AssignToRequest,
     ConversationCreate,
+    ConversationLanguageRequest,
     ConversationListResponse,
     ConversationMode,
     ConversationResponse,
@@ -287,7 +288,6 @@ async def send_message(
             user_message=data.content,
             requester_role=current_user.role,
             conversation_mode=conversation.mode,
-            user_id=current_user.id,
         ),
         media_type="text/event-stream",
         headers={
@@ -313,7 +313,17 @@ async def send_employee_message(
     conversation = await conversation_service.get_by_id(conversation_id)
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
-    if conversation.assigned_employee_id != current_user.id:
+    # An admin could not reply to any chat at all unless it happened to be
+    # assigned to them personally, which contradicts the intended rule that
+    # admins can reply anywhere. Assignment is deliberately left untouched
+    # (D15): an admin stepping in does not claim the ticket and does not steal
+    # it from the assigned employee. The reply posts as `role=employee` under
+    # the admin's own identity.
+    is_admin = current_user.role in (UserRole.ADMIN, UserRole.OWNER)
+    if is_admin:
+        if conversation.enterprise_id != current_user.enterprise_id:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+    elif conversation.assigned_employee_id != current_user.id:
         raise HTTPException(
             status_code=403, detail="Only the assigned employee can send messages"
         )
@@ -336,6 +346,27 @@ async def open_conversation(
     return await service.open(conversation_id, user_id=current_user.id)
 
 
+@router.patch("/{conversation_id}/language", response_model=ConversationResponse)
+async def set_conversation_language(
+    conversation_id: str,
+    request: ConversationLanguageRequest,
+    service: Annotated[ConversationService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_user_or_anonymous)],
+) -> ConversationResponse:
+    """
+    Set the assistant's reply language for this conversation.
+
+    `require_user_or_anonymous` matches `/open`: an anonymous widget visitor
+    owns their conversation just as much as a logged-in customer does, and the
+    service enforces that they own this one.
+    """
+    return await service.set_language(
+        conversation_id,
+        user_id=current_user.id,
+        language=request.language,
+    )
+
+
 @router.post("/{conversation_id}/assign", response_model=ConversationResponse)
 async def assign_conversation(
     conversation_id: str,
@@ -347,6 +378,8 @@ async def assign_conversation(
         employee_id=current_user.id,
         employee_email=current_user.email,
         employee_enterprise_id=current_user.enterprise_id,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
     )
 
 
@@ -372,6 +405,40 @@ async def assign_conversation_to_employee(
         employee_id=employee.id,
         employee_email=employee.email,
         employee_enterprise_id=employee.enterprise_id,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+    )
+
+
+@router.post("/{conversation_id}/reassign", response_model=ConversationResponse)
+async def reassign_conversation(
+    conversation_id: str,
+    request: AssignToRequest,
+    service: Annotated[ConversationService, Depends()],
+    user_service: Annotated[UserService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_admin)],
+) -> ConversationResponse:
+    """
+    Move an already-assigned ticket to another agent.
+
+    Distinct from `assign-to`, which only works on an unassigned open ticket.
+    Without this there is no way to move a ticket whose assignee has gone home.
+    """
+    employee = await user_service.get_by_id(request.employee_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    if employee.enterprise_id != current_user.enterprise_id:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    if employee.role not in (UserRole.EMPLOYEE, UserRole.ADMIN, UserRole.OWNER):
+        raise HTTPException(
+            status_code=400, detail="Target user cannot be assigned tickets"
+        )
+    return await service.reassign(
+        conversation_id=conversation_id,
+        employee_id=employee.id,
+        employee_email=employee.email,
+        actor_id=current_user.id,
+        actor_enterprise_id=current_user.enterprise_id,
     )
 
 
@@ -381,7 +448,19 @@ async def unassign_conversation(
     service: Annotated[ConversationService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
 ) -> ConversationResponse:
-    return await service.unassign(conversation_id, employee_id=current_user.id)
+    """
+    Release a ticket back to the queue.
+
+    An employee may release only their own. An admin may release any ticket in
+    their enterprise, which is the other half of making a stuck ticket
+    recoverable.
+    """
+    return await service.unassign(
+        conversation_id,
+        employee_id=current_user.id,
+        actor_role=current_user.role,
+        actor_enterprise_id=current_user.enterprise_id,
+    )
 
 
 @router.post("/{conversation_id}/close", response_model=ConversationResponse)

@@ -7,7 +7,6 @@ from hamcrest import assert_that, contains_string, equal_to, is_, is_not
 
 from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsResponse,
     PlanType,
 )
@@ -71,7 +70,7 @@ def _make_service(test_db, reply_chunks: list[str]) -> tuple[ChatMessageService,
             id="settings_1",
             enterprise_id="ent_1",
             title="Test Org",
-            default_language=DefaultLanguage.ENGLISH,
+            default_language="en",
         )
     )
 

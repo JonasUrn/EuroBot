@@ -16,6 +16,7 @@ from app.api.infrastructure.langchain.vector_store import (
     require_enterprise_id,
 )
 from app.api.infrastructure.language import detect_supported_language
+from app.api.infrastructure.languages import english_name
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +207,9 @@ class RAGChain:
             or conversation_mode == "internal"
             else ConversationMode.CUSTOMER
         )
-        language = response_language or detect_supported_language(query)
+        # Codes are the internal representation; the prompt reads better --
+        # and the model follows it more reliably -- with the language named.
+        language = english_name(response_language or detect_supported_language(query))
 
         if not self._vector_store:
             docs = []
