@@ -1,4 +1,4 @@
-# Epic 03 — Rights and settings popup, slash commands removed
+# Epic 03 — Rights and settings popup, slash commands removed - DONE
 
 > **Sequence:** third. **Depends on epic 02** (language picker needs the registry
 > and the conversation language field). **Blocks epic 04** (which must not have

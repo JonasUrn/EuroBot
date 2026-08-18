@@ -9,6 +9,7 @@ from app.api.audit.models import (
     AuditAction,
     AuditActorType,
     AuditResourceType,
+    actor_type_for_role,
 )
 from app.api.audit.service import AuditService
 from app.api.conversation.chat_message_repository import ChatMessageRepository
@@ -35,6 +36,7 @@ from app.api.infrastructure.languages import (
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
 from app.api.pii.repository import PiiVaultRepository
+from app.api.user.models import UserRole
 from app.api.user.service import UserService
 from app.config import config
 
@@ -359,7 +361,16 @@ class ConversationService:
         employee_id: str,
         employee_email: str | None,
         employee_enterprise_id: str,
+        actor_id: str | None = None,
+        actor_role: UserRole | None = None,
     ) -> ConversationResponse:
+        """
+        Claim an open, unassigned conversation.
+
+        `actor_id` and `actor_role` describe who performed the assignment,
+        which is not always the person being assigned: an admin using
+        `assign-to` gives a ticket to someone else. Both are recorded.
+        """
         conversation = await self.repository.get_by_id(conversation_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
@@ -372,12 +383,24 @@ class ConversationService:
         if conversation.get("assigned_employee_id"):
             raise HTTPException(status_code=409, detail="Conversation already assigned")
 
-        result = await self.repository.assign(
+        # The checks above give a useful error message; this is the one that
+        # actually decides. Two agents clicking at once both reach here, and
+        # exactly one wins, because the "still open and unassigned" condition
+        # is part of the update filter rather than a read that already
+        # happened.
+        result = await self.repository.claim(
             conversation_id, employee_id, employee_email
         )
         if not result:
-            raise HTTPException(status_code=404, detail="Conversation not found")
+            raise HTTPException(status_code=409, detail="Conversation already assigned")
         conversation_response = self._to_response(result)
+        await self._record_assignment(
+            AuditAction.CONVERSATION_ASSIGN,
+            conversation_id=conversation_id,
+            enterprise_id=conversation_response.enterprise_id,
+            actor_id=actor_id or employee_id,
+            actor_role=actor_role,
+        )
         await manager.broadcast(
             {"type": "status_change", "status": ConversationStatus.EMPLOYEE.value},
             conversation_id,
@@ -398,13 +421,97 @@ class ConversationService:
         )
         return conversation_response
 
-    async def unassign(
-        self, conversation_id: str, employee_id: str
+    async def reassign(
+        self,
+        conversation_id: str,
+        employee_id: str,
+        employee_email: str | None,
+        actor_id: str,
+        actor_enterprise_id: str,
     ) -> ConversationResponse:
+        """
+        Admin-only: move a ticket to another agent regardless of who holds it.
+
+        There was no reassign path at all before. `assign` requires
+        `status == open`, and `unassign` requires the caller to *be* the
+        assignee, so a ticket belonging to an employee who has gone home could
+        not be moved by anyone.
+
+        Deliberately does **not** emit the visitor-facing "this specialist is
+        no longer available" message that `unassign` injects: nobody is going
+        away, the ticket goes straight to another agent, and telling the
+        customer otherwise would be false.
+        """
         conversation = await self.repository.get_by_id(conversation_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        if conversation.get("assigned_employee_id") != employee_id:
+        if conversation["enterprise_id"] != actor_enterprise_id:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        if conversation["status"] == ConversationStatus.CLOSED.value:
+            raise HTTPException(
+                status_code=409, detail="Cannot reassign a closed conversation"
+            )
+
+        result = await self.repository.force_assign(
+            conversation_id, employee_id, employee_email
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        conversation_response = self._to_response(result)
+        await self._record_assignment(
+            AuditAction.CONVERSATION_REASSIGN,
+            conversation_id=conversation_id,
+            enterprise_id=conversation_response.enterprise_id,
+            actor_id=actor_id,
+            actor_role=UserRole.ADMIN,
+        )
+        await manager.broadcast(
+            {"type": "status_change", "status": ConversationStatus.EMPLOYEE.value},
+            conversation_id,
+        )
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+        await self.notification_service.notify_user(
+            user_id=employee_id,
+            enterprise_id=conversation_response.enterprise_id,
+            notification_type=NotificationType.ASSIGNED,
+            conversation_id=conversation_response.id,
+            preview_text=(
+                "You were assigned a ticket from "
+                f"{conversation_response.creator_email or 'a customer'}"
+            ),
+        )
+        return conversation_response
+
+    async def unassign(
+        self,
+        conversation_id: str,
+        employee_id: str,
+        actor_role: UserRole | None = None,
+        actor_enterprise_id: str | None = None,
+    ) -> ConversationResponse:
+        """
+        Release a ticket back to the queue.
+
+        An employee may only release their own. An admin may release any
+        ticket in their enterprise -- otherwise a ticket assigned to someone
+        who has left is unreachable, since `unassign` was the only path back
+        to `open` and it demanded you be the assignee.
+        """
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        is_admin = actor_role in (UserRole.ADMIN, UserRole.OWNER)
+        if is_admin:
+            if conversation["enterprise_id"] != actor_enterprise_id:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
+        elif conversation.get("assigned_employee_id") != employee_id:
             raise HTTPException(
                 status_code=403,
                 detail="Only the assigned employee can unassign this conversation",
@@ -417,6 +524,14 @@ class ConversationService:
         result = await self.repository.unassign(conversation_id)
         if not result:
             raise HTTPException(status_code=404, detail="Conversation not found")
+
+        await self._record_assignment(
+            AuditAction.CONVERSATION_UNASSIGN,
+            conversation_id=conversation_id,
+            enterprise_id=conversation["enterprise_id"],
+            actor_id=employee_id,
+            actor_role=actor_role,
+        )
 
         # Localised off the conversation. This string was hardcoded English
         # before the registry existed, so a Lithuanian visitor read it in
@@ -515,6 +630,36 @@ class ConversationService:
         )
 
         return conversation_response
+
+    async def _record_assignment(
+        self,
+        action: AuditAction,
+        *,
+        conversation_id: str,
+        enterprise_id: str,
+        actor_id: str | None,
+        actor_role: UserRole | None,
+    ) -> None:
+        """
+        Record who was given access to which conversation.
+
+        `record_safe`, not `record`: an audit outage must not make a ticket
+        un-assignable mid-shift. It is loud in the logs instead. `AuditRecord`
+        is `extra="forbid"`, so only these identifiers can be attached -- no
+        message text, no customer email.
+        """
+        await self.audit.record_safe(
+            action=action,
+            resource_type=AuditResourceType.CONVERSATION,
+            actor_id=actor_id,
+            actor_type=(
+                AuditActorType.USER
+                if actor_role is None
+                else actor_type_for_role(actor_role)
+            ),
+            resource_id=conversation_id,
+            enterprise_id=enterprise_id,
+        )
 
     def _to_response(self, data: dict) -> ConversationResponse:
         return ConversationResponse(

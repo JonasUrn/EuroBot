@@ -1333,3 +1333,136 @@ class TestSlashCommandsAreOrdinaryMessages:
         from app.api.audit.models import AuditAction
 
         assert AuditAction.RIGHTS_COMMAND.value == "rights.command"
+
+
+def _settings(**overrides) -> OrgSettingsResponse:
+    defaults = dict(
+        id="settings_1",
+        enterprise_id="ent_1",
+        title="Test Org",
+        default_language="en",
+        enabled_languages=["en"],
+    )
+    defaults.update(overrides)
+    return OrgSettingsResponse(**defaults)
+
+
+def _service_with_settings(settings: OrgSettingsResponse) -> ChatMessageService:
+    org_settings_service = MagicMock()
+    org_settings_service.get_by_enterprise_id = AsyncMock(return_value=settings)
+    return ChatMessageService(
+        MagicMock(),
+        MagicMock(),
+        org_settings_service,
+        MagicMock(),
+        mock_pii_service(),
+        mock_audit_service(),
+    )
+
+
+class TestUnansweredOutcome:
+    """
+    The single helper that all five unanswered paths go through.
+
+    Before it, `stream_assistant_response` hand-built a handoff proposal in
+    five places -- the live-support phrase, the trial reply-cost limit, RAG
+    chain init failure, an empty model response, and the catch-all around the
+    streaming loop. Consulting the escalation mode in one place is what makes
+    the mode switch apply everywhere rather than only on the happy path.
+    """
+
+    @pytest.mark.asyncio
+    async def test_given_handoff_mode_then_proposes_a_person(self):
+        service = _service_with_settings(_settings())
+
+        content, response_type, answer_type = await service._unanswered_outcome(
+            "ent_1", "en"
+        )
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))
+        assert_that(response_type, equal_to(AssistantResponseType.NOT_ANSWERED))
+        assert_that(content, contains_string("support specialist"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_mode_then_returns_the_org_fallback(self):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                fallback_messages={"en": "We will follow up by email."},
+            )
+        )
+
+        content, response_type, answer_type = await service._unanswered_outcome(
+            "ent_1", "en"
+        )
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("We will follow up by email."))
+        # Still NOT_ANSWERED: the assistant genuinely did not answer. Only the
+        # answer_type changes, which is what stops the client popping the
+        # handoff modal.
+        assert_that(response_type, equal_to(AssistantResponseType.NOT_ANSWERED))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_mode_then_fallback_is_per_language(self):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                enabled_languages=["en", "lt"],
+                fallback_messages={"en": "English fallback", "lt": "Lietuviškas"},
+            )
+        )
+
+        content, _, answer_type = await service._unanswered_outcome("ent_1", "lt")
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("Lietuviškas"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_with_no_message_for_language_then_falls_back_to_default(
+        self,
+    ):
+        service = _service_with_settings(
+            _settings(
+                escalation_mode="ai_only",
+                enabled_languages=["en", "lt"],
+                fallback_messages={"en": "English fallback"},
+            )
+        )
+
+        content, _, answer_type = await service._unanswered_outcome("ent_1", "lt")
+
+        assert_that(answer_type, equal_to(AnswerType.FALLBACK_NOTICE))
+        assert_that(content, equal_to("English fallback"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_with_no_messages_at_all_then_proposes_a_person(self):
+        """Save validation makes this unreachable through the API. If it
+        happens anyway, offering a person beats leaving the visitor with
+        nothing."""
+        service = _service_with_settings(
+            _settings(escalation_mode="ai_only", fallback_messages={})
+        )
+
+        _, _, answer_type = await service._unanswered_outcome("ent_1", "en")
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))
+
+    @pytest.mark.asyncio
+    async def test_given_settings_unreadable_then_proposes_a_person(self):
+        org_settings_service = MagicMock()
+        org_settings_service.get_by_enterprise_id = AsyncMock(
+            side_effect=RuntimeError("settings unavailable")
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        _, _, answer_type = await service._unanswered_outcome("ent_1", "en")
+
+        assert_that(answer_type, equal_to(AnswerType.HANDOFF_PROPOSAL))

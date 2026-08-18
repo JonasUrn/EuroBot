@@ -176,6 +176,11 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [enabledLanguages, setEnabledLanguages] = useState<string[]>([]);
+  // D2: in AI-only mode every *human* escape hatch is hidden. The
+  // AI-disclosure strip itself and every data-rights control stay -- Art.
+  // 50(1) disclosure is unconditional, and a tenant cannot switch off
+  // statutory rights.
+  const [humanHandoffEnabled, setHumanHandoffEnabled] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -205,6 +210,7 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
           setLanguage(code in copy ? (code as WidgetLanguage) : 'en');
           // Drives whether the picker renders at all (D12).
           setEnabledLanguages(match.enabled_languages ?? [code]);
+          setHumanHandoffEnabled(match.escalation_mode !== 'ai_only');
         }
       })
       .catch(() => {});
@@ -403,7 +409,11 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                   current: language,
                   onChange: handleLanguageChange,
                 }}
-                onTalkToHuman={() => setConfirmHandoff(true)}
+                onTalkToHuman={
+                  humanHandoffEnabled
+                    ? () => setConfirmHandoff(true)
+                    : undefined
+                }
                 remember={{
                   isRemembered,
                   onRemember: handleRemember,
@@ -419,9 +429,11 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
               <BotGlyph small />
               <span>{t.disclosure}</span>
             </div>
-            <button type="button" onClick={() => setConfirmHandoff(true)}>
-              {t.human}
-            </button>
+            {humanHandoffEnabled && (
+              <button type="button" onClick={() => setConfirmHandoff(true)}>
+                {t.human}
+              </button>
+            )}
           </div>
 
           {error && <p className="widget-error">{error}</p>}

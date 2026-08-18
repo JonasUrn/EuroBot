@@ -19,6 +19,12 @@ class AssistantResponseType(StrEnum):
 class AnswerType(StrEnum):
     ANSWER = "answer"
     HANDOFF_PROPOSAL = "handoff_proposal"
+    # The org runs AI-only: there is nobody to escalate to, so the client
+    # renders this as ordinary assistant text instead of popping HandoffModal.
+    # A distinct type rather than reusing ANSWER, because the message is still
+    # the outcome of "the assistant could not answer" and the UI may want to
+    # style it as such.
+    FALLBACK_NOTICE = "fallback_notice"
 
 
 class SourceType(StrEnum):

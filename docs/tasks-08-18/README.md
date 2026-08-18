@@ -4,7 +4,9 @@ Four sequenced epics from a planning session on 2026-08-18. Every design
 decision was confirmed with the user during that session, not assumed; the full
 decision log with rationale is in [`00-plan.md`](00-plan.md).
 
-Nothing here is implemented yet.
+All four epics are implemented and marked ` - DONE`. See
+[Outcome](#outcome) for the two questions the plan deliberately left open and
+how they were resolved.
 
 ## Read order
 
@@ -39,3 +41,35 @@ raise rather than decide silently: whether the widget's prominent *Talk to a
 human* strip button survives alongside the popup entry, and the recorded
 consequence of shipping English UI labels to visitors whose bot replies are
 localised.
+
+
+## Outcome
+
+Implemented 2026-08-18 across four commits on `human-employee-handoff-hardening`,
+one per epic. Verification at each commit: `ruff check`, `ruff format`,
+`pytest` (763 passing at the end), `npm run build`, and `make build-widget`
+where widget source changed.
+
+The two questions left open for the implementer, resolved as the docs' own
+default rather than silently:
+
+- **The widget's prominent *Talk to a human* strip button is kept** alongside
+  the popup entry. Burying the human escape hatch in a gear menu is worse UX,
+  and both hide together in AI-only mode, so the strip button costs nothing in
+  the case it was questioned for. Removing it remains a one-line change.
+- **UI copy is still untranslated**, per D9. The consequence recorded in
+  `00-plan.md` stands: a visitor whose bot replies are in a language other than
+  English or Lithuanian reads English button labels, including *Delete my
+  data*. Registering a third language does not change that on its own —
+  `web/src/widget/WidgetShell.tsx` carries chrome for `en` and `lt` only and
+  falls back to `en`. Nothing here is a legal certification.
+
+Two things worth knowing before building on this:
+
+- `make lint-web` / `make format-check-web` fail on a Windows checkout with
+  ~2100 CRLF errors on a clean tree, before any change. `.gitattributes`
+  normalises to LF at commit, so the committed tree is fine; the local prettier
+  run is not. `npm run build` (which typechecks) is the meaningful local gate.
+- **No frontend tests exist**, so every UI claim in these epics rests on
+  typechecking and the manual flow in `00-plan.md` §Verification, which has not
+  been walked end to end against a running stack.

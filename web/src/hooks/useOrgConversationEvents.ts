@@ -2,16 +2,25 @@
 
 import { useEffect, useRef } from 'react';
 import { getApiBaseUrl } from '@/api/client';
+import type { Notification } from '@/api/notifications';
 import type { Conversation } from '@/types';
 
 interface OrgConversationEvent {
-  type: 'connected' | 'conversation_upsert';
+  type: 'connected' | 'conversation_upsert' | 'notification';
   conversation?: Conversation;
+  notification?: Notification;
 }
 
 interface UseOrgConversationEventsProps {
   enterpriseId: string | null | undefined;
   onConversationUpsert: (conversation: Conversation) => void;
+  /**
+   * The socket has always carried `notification` events; nothing listened,
+   * so the dashboard polled `status=open` every 60 seconds instead. The
+   * server only sends a notification to the staff member it is addressed to,
+   * so no client-side filtering is needed.
+   */
+  onNotification?: (notification: Notification) => void;
 }
 
 function getWsBaseUrl(): string {
@@ -21,12 +30,18 @@ function getWsBaseUrl(): string {
 export function useOrgConversationEvents({
   enterpriseId,
   onConversationUpsert,
+  onNotification,
 }: UseOrgConversationEventsProps) {
   const onConversationUpsertRef = useRef(onConversationUpsert);
+  const onNotificationRef = useRef(onNotification);
 
   useEffect(() => {
     onConversationUpsertRef.current = onConversationUpsert;
   }, [onConversationUpsert]);
+
+  useEffect(() => {
+    onNotificationRef.current = onNotification;
+  }, [onNotification]);
 
   useEffect(() => {
     if (!enterpriseId) return;
@@ -47,6 +62,8 @@ export function useOrgConversationEvents({
         const data = JSON.parse(event.data) as OrgConversationEvent;
         if (data.type === 'conversation_upsert' && data.conversation) {
           onConversationUpsertRef.current(data.conversation);
+        } else if (data.type === 'notification' && data.notification) {
+          onNotificationRef.current?.(data.notification);
         }
       } catch {
         // ignore malformed messages

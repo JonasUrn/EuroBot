@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, type ReactNode } from 'react';
-import { conversationsApi, orgSettingsApi } from '@/api';
+import { orgSettingsApi } from '@/api';
 import { useAuth } from '@/context';
 import { cn } from '@/lib/cn';
 import { Avatar, Eyebrow, IconButton } from '@/components/ui';
 import { UserSettingsPopover } from '@/components/settings/UserSettingsPopover';
+import { NotificationBell } from './NotificationBell';
 import { OverviewView } from './OverviewView';
 import { KnowledgeView } from './KnowledgeView';
 import { OrgConversationsView } from './OrgConversationsView';
@@ -112,10 +113,10 @@ export function AdminDashboard() {
   // all. No language picker here — that governs the assistant's reply
   // language to a customer, which staff do not have.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [companyTitle, setCompanyTitle] = useState('');
   const [activeView, setActiveView] = useState<AdminView>('overview');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-  const [waitingCount, setWaitingCount] = useState(0);
 
   /**
    * `install` and `settings` are two doors into one page. Both resolve to the
@@ -139,27 +140,11 @@ export function AdminDashboard() {
 
   const workspaceTitle = companyTitle.trim() || 'Your workspace';
 
-  // Counted separately from the inbox so the badge stays honest whatever
-  // filters the inbox happens to have applied.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadWaitingCount = async () => {
-      try {
-        const response = await conversationsApi.listOrg(1, 1, 'open');
-        if (!cancelled) setWaitingCount(response.total);
-      } catch {
-        if (!cancelled) setWaitingCount(0);
-      }
-    };
-
-    void loadWaitingCount();
-    const interval = setInterval(() => void loadWaitingCount(), 60_000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [activeView]);
+  // The 60-second `status=open` poll that used to live here is gone. The
+  // enterprise WebSocket already broadcasts a `notification` event the moment
+  // a ticket is escalated, assigned or replied to — it simply had no consumer.
+  // `NotificationBell` is that consumer, and it is both more timely and
+  // cheaper than a poll.
 
   useEffect(() => {
     let cancelled = false;
@@ -216,9 +201,9 @@ export function AdminDashboard() {
       >
         {item.icon}
         <span className="truncate">{item.label}</span>
-        {item.key === 'inbox' && waitingCount > 0 && (
+        {item.key === 'inbox' && unreadCount > 0 && (
           <span className="ml-auto min-w-5 rounded-full bg-[var(--amber)] px-1.5 py-0.5 text-center font-mono text-[10.5px] font-medium text-[var(--amber-deep)]">
-            {waitingCount}
+            {unreadCount}
           </span>
         )}
       </button>
@@ -302,6 +287,11 @@ export function AdminDashboard() {
                 {ROLE_LABEL[user?.role ?? ''] ?? 'Team member'}
               </p>
             </div>
+            <NotificationBell
+              enterpriseId={user?.enterprise_id}
+              onUnreadCountChange={setUnreadCount}
+              onOpenConversation={() => navigate('inbox')}
+            />
             <IconButton
               label="Settings"
               size="sm"

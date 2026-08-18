@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 
 from app.api.enterprise_settings.models import (
+    EscalationMode,
     OrgSettingsPatch,
     OrgSettingsPublicResponse,
     OrgSettingsResponse,
@@ -43,6 +44,7 @@ class OrgSettingsService:
                 logo=r.get("logo"),
                 default_language=_read_default_language(r),
                 enabled_languages=_read_enabled_languages(r),
+                escalation_mode=_read_escalation_mode(r),
             )
             for r in results
         ]
@@ -65,6 +67,8 @@ class OrgSettingsService:
             "title": title,
             "default_language": DEFAULT_LANGUAGE_CODE,
             "enabled_languages": [DEFAULT_LANGUAGE_CODE],
+            "escalation_mode": EscalationMode.HUMAN_HANDOFF.value,
+            "fallback_messages": {},
             "logo": None,
             "allow_anonymous_reference_docs": False,
             "allow_logged_in_reference_docs": False,
@@ -102,6 +106,10 @@ class OrgSettingsService:
             update_doc["default_language"] = patch.default_language
         if patch.enabled_languages is not None:
             update_doc["enabled_languages"] = patch.enabled_languages
+        if patch.escalation_mode is not None:
+            update_doc["escalation_mode"] = patch.escalation_mode.value
+        if patch.fallback_messages is not None:
+            update_doc["fallback_messages"] = patch.fallback_messages
         if patch.logo is not None:
             update_doc["logo"] = patch.logo
         if patch.allow_anonymous_reference_docs is not None:
@@ -156,6 +164,44 @@ class OrgSettingsService:
                     detail=(
                         f"Default language '{resulting_default}' is not in the "
                         f"enabled languages {resulting_enabled}"
+                    ),
+                )
+
+        # D3, the compliance gate on AI-only mode. A dead end -- the bot
+        # cannot answer and offers no route onward -- is made structurally
+        # impossible rather than left to whoever fills in the settings form.
+        #
+        # Checked against the resulting document, not just the patch, so
+        # enabling a new language while already in AI-only mode blocks the
+        # save until its message is written. That is intended: the settings
+        # screen puts the language list and the message fields together for
+        # exactly this reason.
+        resulting_mode = update_doc.get(
+            "escalation_mode",
+            existing.get("escalation_mode", EscalationMode.HUMAN_HANDOFF.value),
+        )
+        if resulting_mode == EscalationMode.AI_ONLY.value and (
+            "escalation_mode" in update_doc
+            or "fallback_messages" in update_doc
+            or "enabled_languages" in update_doc
+        ):
+            resulting_messages = update_doc.get(
+                "fallback_messages", existing.get("fallback_messages", {}) or {}
+            )
+            resulting_languages = update_doc.get(
+                "enabled_languages", _read_enabled_languages(existing)
+            )
+            missing = [
+                code
+                for code in resulting_languages
+                if not (resulting_messages.get(code) or "").strip()
+            ]
+            if missing:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "AI-only mode needs a fallback message for every "
+                        f"enabled language. Missing: {', '.join(missing)}"
                     ),
                 )
 
@@ -308,6 +354,8 @@ class OrgSettingsService:
             title=data["title"],
             default_language=_read_default_language(data),
             enabled_languages=_read_enabled_languages(data),
+            escalation_mode=_read_escalation_mode(data),
+            fallback_messages=_read_fallback_messages(data),
             plan_type=self._plan_type(data),
             usage_embedding_cost=float(data.get("usage_embedding_cost", 0.0)),
             usage_reply_cost=float(data.get("usage_reply_cost", 0.0)),
@@ -330,6 +378,26 @@ class OrgSettingsService:
                 )
             ),
         )
+
+
+def _read_escalation_mode(data: dict) -> EscalationMode:
+    """Read-time default. An org created before this field existed behaves
+    exactly as it did: it proposes a human handoff."""
+    try:
+        return EscalationMode(
+            data.get("escalation_mode", EscalationMode.HUMAN_HANDOFF.value)
+        )
+    except ValueError:
+        return EscalationMode.HUMAN_HANDOFF
+
+
+def _read_fallback_messages(data: dict) -> dict[str, str]:
+    stored = data.get("fallback_messages") or {}
+    return {
+        normalize_language(code): text
+        for code, text in stored.items()
+        if (text or "").strip()
+    }
 
 
 def _read_default_language(data: dict) -> str:

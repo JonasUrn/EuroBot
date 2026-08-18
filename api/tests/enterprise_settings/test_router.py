@@ -124,6 +124,7 @@ class TestOrgSettingsPublicRouter:
                     "logo",
                     "default_language",
                     "enabled_languages",
+                    "escalation_mode",
                 }
             ),
         )
@@ -349,6 +350,111 @@ class TestOrgSettingsRouter:
         )
 
         assert_that(response.status_code, equal_to(422))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_without_fallback_messages_then_returns_400(
+        self, test_client, test_db, make_authenticated_client
+    ):
+        """
+        D3, the compliance gate. AI-only mode with no fallback copy is a dead
+        end: the assistant cannot answer and offers no route onward. Made
+        structurally impossible rather than left to whoever fills in the form.
+        """
+        await _seed_settings(test_db, "ent_ai_only_bare")
+        client = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_ai_only_bare"
+        )
+
+        response = await client.patch(
+            "/org-settings", json={"escalation_mode": "ai_only"}
+        )
+
+        assert_that(response.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_with_every_message_then_saves(
+        self, test_client, test_db, make_authenticated_client
+    ):
+        data = (
+            OrgSettingsDataBuilder()
+            .with_enterprise_id("ent_ai_only_ok")
+            .with_enabled_languages(["en", "lt"])
+            .build()
+        )
+        await test_db["enterprise_settings"].insert_one(data)
+        client = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_ai_only_ok"
+        )
+
+        response = await client.patch(
+            "/org-settings",
+            json={
+                "escalation_mode": "ai_only",
+                "fallback_messages": {"en": "We will email you.", "lt": "Parašysime."},
+            },
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["escalation_mode"], equal_to("ai_only"))
+
+    @pytest.mark.asyncio
+    async def test_given_ai_only_when_enabling_a_language_without_a_message_then_400(
+        self, test_client, test_db, make_authenticated_client
+    ):
+        """Intended: enabling a new language while already AI-only blocks the
+        save until its fallback message is written."""
+        data = (
+            OrgSettingsDataBuilder()
+            .with_enterprise_id("ent_ai_only_newlang")
+            .with_enabled_languages(["en"])
+            .with_escalation_mode("ai_only")
+            .with_fallback_messages({"en": "We will email you."})
+            .build()
+        )
+        await test_db["enterprise_settings"].insert_one(data)
+        client = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_ai_only_newlang"
+        )
+
+        response = await client.patch(
+            "/org-settings", json={"enabled_languages": ["en", "lt"]}
+        )
+
+        assert_that(response.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_blank_fallback_message_then_does_not_satisfy_the_gate(
+        self, test_client, test_db, make_authenticated_client
+    ):
+        await _seed_settings(test_db, "ent_ai_only_blank")
+        client = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_ai_only_blank"
+        )
+
+        response = await client.patch(
+            "/org-settings",
+            json={"escalation_mode": "ai_only", "fallback_messages": {"en": "   "}},
+        )
+
+        assert_that(response.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_legacy_settings_then_escalation_mode_defaults_to_handoff(
+        self, test_client, test_db, make_authenticated_client
+    ):
+        """No migration: an org created before this field existed keeps
+        behaving exactly as it did."""
+        data = OrgSettingsDataBuilder().with_enterprise_id("ent_legacy_mode").build()
+        data.pop("escalation_mode", None)
+        await test_db["enterprise_settings"].insert_one(data)
+        client = await make_authenticated_client(
+            UserRole.ADMIN, enterprise_id="ent_legacy_mode"
+        )
+
+        response = await client.get("/org-settings")
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["escalation_mode"], equal_to("human_handoff"))
 
     @pytest.mark.asyncio
     async def test_given_invalid_default_language_when_patch_then_returns_422(

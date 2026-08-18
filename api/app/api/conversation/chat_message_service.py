@@ -28,12 +28,14 @@ from app.api.conversation.enterprise_events_manager import (
     manager as enterprise_events_manager,
 )
 from app.api.conversation.websocket_manager import manager
+from app.api.enterprise_settings.models import EscalationMode
 from app.api.enterprise_settings.service import OrgSettingsService
 from app.api.infrastructure.cost_calculator import calculate_reply_cost
 from app.api.infrastructure.langchain.config import LangChainConfig
 from app.api.infrastructure.langchain.rag_chain import get_rag_chain
 from app.api.infrastructure.langchain.title_generator import get_title_generator
 from app.api.infrastructure.langchain.token_counter import get_token_counter
+from app.api.infrastructure.langchain.verdict import VerdictStream, strip_marker
 from app.api.infrastructure.language import (
     detect_explicit_language_request,
     detect_supported_language,
@@ -48,6 +50,7 @@ from app.api.user.models import UserRole
 from app.config import config
 
 logger = logging.getLogger(__name__)
+
 
 class ChatMessageService:
     def __init__(
@@ -298,21 +301,26 @@ class ChatMessageService:
             return
 
         if self._is_live_support_request(masked_message):
-            handoff_message = self._handoff_message_for(response_language)
+            # An explicit request for a person is a separate trigger from the
+            # answerability verdict (D5), but it lands in the same place: in
+            # AI-only mode there is no queue to join, so it gets the fallback.
+            content, response_type, answer_type = await self._unanswered_outcome(
+                enterprise_id, response_language
+            )
             await self._save_message(
                 conversation_id=conversation_id,
                 enterprise_id=enterprise_id,
                 role=MessageRole.ASSISTANT,
-                content=handoff_message,
-                response_type=AssistantResponseType.NOT_ANSWERED,
+                content=content,
+                response_type=response_type,
                 total_tokens=None,
             )
             handoff_event = json.dumps(
                 {
-                    "content": handoff_message,
+                    "content": content,
                     "done": True,
-                    "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                    "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
+                    "response_type": response_type.value,
+                    "answer_type": answer_type.value,
                     "total_tokens": None,
                 }
             )
@@ -323,21 +331,23 @@ class ChatMessageService:
 
         if not await self.org_settings_service.ensure_can_reply(enterprise_id):
             logger.warning("Reply limit reached for enterprise_id=%s", enterprise_id)
-            handoff_message = self._handoff_message_for(response_language)
+            content, response_type, answer_type = await self._unanswered_outcome(
+                enterprise_id, response_language
+            )
             await self._save_message(
                 conversation_id=conversation_id,
                 enterprise_id=enterprise_id,
                 role=MessageRole.ASSISTANT,
-                content=handoff_message,
-                response_type=AssistantResponseType.NOT_ANSWERED,
+                content=content,
+                response_type=response_type,
                 total_tokens=None,
             )
             handoff_event = json.dumps(
                 {
-                    "content": handoff_message,
+                    "content": content,
                     "done": True,
-                    "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                    "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
+                    "response_type": response_type.value,
+                    "answer_type": answer_type.value,
                 }
             )
             yield f"data: {handoff_event}\n\n"
@@ -355,13 +365,15 @@ class ChatMessageService:
             # Type only: provider errors on this path can carry the prompt,
             # which contains the user's message and retrieved document text.
             logger.error("Error initializing assistant chain: %s", type(e).__name__)
-            handoff_message = self._handoff_message_for(response_language)
+            content, response_type, answer_type = await self._unanswered_outcome(
+                enterprise_id, response_language
+            )
             handoff_event = json.dumps(
                 {
-                    "content": handoff_message,
+                    "content": content,
                     "done": True,
-                    "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                    "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
+                    "response_type": response_type.value,
+                    "answer_type": answer_type.value,
                 }
             )
             yield f"data: {handoff_event}\n\n"
@@ -373,6 +385,11 @@ class ChatMessageService:
         # This holds a chunk boundary back until it can no longer be the start
         # of one, so `{Em` never reaches the browser.
         unmasking = UnmaskingStream(mapping)
+        # The model leads with `[[ANSWERED]]` / `[[NOT_ANSWERED]]`. This holds
+        # the first few characters back long enough to read and remove it, so
+        # the marker never reaches the client. Sits before the unmasker
+        # because it operates on the raw model text.
+        verdict_stream = VerdictStream()
 
         try:
             async for chunk in rag_chain.astream(
@@ -385,26 +402,35 @@ class ChatMessageService:
                 # `full_response` stays masked: it is what gets persisted and
                 # what the citation matching runs against.
                 full_response += chunk
-                visible = unmasking.feed(chunk)
+                visible = unmasking.feed(verdict_stream.feed(chunk))
                 if visible:
                     event_data = json.dumps({"content": visible, "done": False})
                     yield f"data: {event_data}\n\n"
 
-            trailing = unmasking.flush()
+            trailing = unmasking.feed(verdict_stream.flush()) + unmasking.flush()
             if trailing:
                 event_data = json.dumps({"content": trailing, "done": False})
                 yield f"data: {event_data}\n\n"
 
+            # `full_response` accumulated the raw stream, marker included.
+            # Strip it here so it never reaches persistence, citation matching
+            # or the token count.
+            marker_verdict, full_response = strip_marker(full_response)
+            if marker_verdict is None:
+                marker_verdict = verdict_stream.verdict
+
             sources = getattr(rag_chain, "sources", []) or []
 
             if not full_response:
-                handoff_message = self._handoff_message_for(response_language)
+                content, response_type, answer_type = await self._unanswered_outcome(
+                    enterprise_id, response_language
+                )
                 final_event = json.dumps(
                     {
-                        "content": handoff_message,
+                        "content": content,
                         "done": True,
-                        "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                        "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
+                        "response_type": response_type.value,
+                        "answer_type": answer_type.value,
                         "sources": [],
                     }
                 )
@@ -412,26 +438,45 @@ class ChatMessageService:
                     conversation_id=conversation_id,
                     enterprise_id=enterprise_id,
                     role=MessageRole.ASSISTANT,
-                    content=handoff_message,
-                    response_type=AssistantResponseType.NOT_ANSWERED,
+                    content=content,
+                    response_type=response_type,
                     total_tokens=None,
                     sources=[],
                 )
                 yield f"data: {final_event}\n\n"
                 return
 
-            raw_response_type = rag_chain.determine_response_type(full_response)
+            # The marker is the primary signal. `determine_response_type` --
+            # 25 hardcoded substrings, English and Lithuanian only -- is kept
+            # as the backstop for a model that ignored the instruction, so
+            # that degrades to the old behaviour rather than to "always
+            # answered".
+            if marker_verdict == "NOT_ANSWERED":
+                raw_response_type = AssistantResponseType.NOT_ANSWERED.value
+            elif marker_verdict == "ANSWERED":
+                raw_response_type = AssistantResponseType.ANSWERED.value
+            else:
+                raw_response_type = rag_chain.determine_response_type(full_response)
             response_type = raw_response_type
             if (
                 conversation_mode == ConversationMode.INTERNAL
                 and raw_response_type == AssistantResponseType.NOT_ANSWERED.value
             ):
                 response_type = AssistantResponseType.NEUTRAL.value
-            answer_type = (
-                AnswerType.HANDOFF_PROPOSAL
-                if response_type == AssistantResponseType.NOT_ANSWERED.value
-                else AnswerType.ANSWER
-            )
+            fallback_content: str | None = None
+            if response_type == AssistantResponseType.NOT_ANSWERED.value:
+                (
+                    outcome_content,
+                    _outcome_response_type,
+                    answer_type,
+                ) = await self._unanswered_outcome(enterprise_id, response_language)
+                if answer_type == AnswerType.FALLBACK_NOTICE:
+                    # D6: appended after the reply, not substituted for it. The
+                    # model's "I do not have that information" text is often
+                    # partially useful and has already been paid for.
+                    fallback_content = outcome_content
+            else:
+                answer_type = AnswerType.ANSWER
             system_prompt = (
                 LangChainConfig.INTERNAL_SYSTEM_PROMPT
                 if conversation_mode == ConversationMode.INTERNAL
@@ -521,26 +566,52 @@ class ChatMessageService:
             )
             yield f"data: {final_event}\n\n"
 
+            if fallback_content:
+                # A second assistant message. Conversation status stays `bot`,
+                # so the visitor can keep chatting -- AI-only mode ends the
+                # exchange gracefully rather than closing it.
+                await self._save_message(
+                    conversation_id=conversation_id,
+                    enterprise_id=enterprise_id,
+                    role=MessageRole.ASSISTANT,
+                    content=fallback_content,
+                    response_type=AssistantResponseType.NOT_ANSWERED,
+                    total_tokens=None,
+                    sources=[],
+                )
+                fallback_event = json.dumps(
+                    {
+                        "content": fallback_content,
+                        "done": True,
+                        "response_type": AssistantResponseType.NOT_ANSWERED.value,
+                        "answer_type": AnswerType.FALLBACK_NOTICE.value,
+                        "sources": [],
+                    }
+                )
+                yield f"data: {fallback_event}\n\n"
+
         except Exception as e:
             # Type only: this wraps the whole streaming path, so the exception
             # text can contain prompt, message or retrieved document content.
             logger.error("Error streaming assistant response: %s", type(e).__name__)
-            handoff_message = self._handoff_message_for(response_language)
+            content, response_type, answer_type = await self._unanswered_outcome(
+                enterprise_id, response_language
+            )
             await self._save_message(
                 conversation_id=conversation_id,
                 enterprise_id=enterprise_id,
                 role=MessageRole.ASSISTANT,
-                content=handoff_message,
-                response_type=AssistantResponseType.NOT_ANSWERED,
+                content=content,
+                response_type=response_type,
                 total_tokens=None,
                 sources=[],
             )
             handoff_event = json.dumps(
                 {
-                    "content": handoff_message,
+                    "content": content,
                     "done": True,
-                    "response_type": AssistantResponseType.NOT_ANSWERED.value,
-                    "answer_type": AnswerType.HANDOFF_PROPOSAL.value,
+                    "response_type": response_type.value,
+                    "answer_type": answer_type.value,
                     "sources": [],
                 }
             )
@@ -606,6 +677,71 @@ class ChatMessageService:
 
     def _handoff_message_for(self, language: str) -> str:
         return strings_for(language).handoff_proposal
+
+    async def _unanswered_outcome(
+        self, enterprise_id: str, language: str
+    ) -> tuple[str, AssistantResponseType, AnswerType]:
+        """
+        What the assistant says when it cannot answer, for this organisation.
+
+        `stream_assistant_response` reached this situation from five separate
+        places -- the live-support phrase, the trial reply-cost limit, RAG
+        chain initialisation failure, an empty model response, and the
+        catch-all around the streaming loop -- and each hand-built its own
+        handoff event. Consulting the escalation mode in one place is what
+        makes the mode switch apply everywhere rather than only on the path
+        someone remembered to update; without it an AI-only org would still
+        queue a ticket the first time the provider errored.
+
+        Paths 2, 3 and 5 are failure conditions rather than "the assistant does
+        not know". In AI-only mode the fallback is still the right response:
+        there is nobody to escalate to either way.
+
+        Falls back to a handoff proposal if the settings cannot be read. That
+        is the safer direction: offering a person who may not arrive beats
+        silently swallowing the request.
+        """
+        try:
+            settings = await self.org_settings_service.get_by_enterprise_id(
+                enterprise_id
+            )
+        except Exception:
+            logger.warning("Could not read escalation mode; proposing handoff")
+            return (
+                self._handoff_message_for(language),
+                AssistantResponseType.NOT_ANSWERED,
+                AnswerType.HANDOFF_PROPOSAL,
+            )
+
+        if settings.escalation_mode != EscalationMode.AI_ONLY:
+            return (
+                self._handoff_message_for(language),
+                AssistantResponseType.NOT_ANSWERED,
+                AnswerType.HANDOFF_PROPOSAL,
+            )
+
+        # Saving AI-only mode requires a non-empty message for every enabled
+        # language (D3), so this lookup should always hit. The fallbacks below
+        # cover the case where the language was enabled and the mode saved by
+        # different writers, and they still never leave the visitor at a dead
+        # end.
+        message = (settings.fallback_messages.get(language) or "").strip()
+        if not message:
+            message = (
+                settings.fallback_messages.get(settings.default_language) or ""
+            ).strip()
+        if not message:
+            message = self._handoff_message_for(language)
+            return (
+                message,
+                AssistantResponseType.NOT_ANSWERED,
+                AnswerType.HANDOFF_PROPOSAL,
+            )
+        return (
+            message,
+            AssistantResponseType.NOT_ANSWERED,
+            AnswerType.FALLBACK_NOTICE,
+        )
 
     async def _save_message(
         self,

@@ -43,6 +43,14 @@ class AuditAction(StrEnum):
     # historical records referencing "rights.command" must still deserialise,
     # or chain verification breaks on every log written before the change.
     RIGHTS_COMMAND = "rights.command"
+    # Who was given access to which customer's conversation, and when. Every
+    # other sensitive action in this enum was already chained; assignment was
+    # the outlier, which is exactly the question an audit log exists to answer.
+    # `AuditRecord` is `extra="forbid"`, so no message text or customer email
+    # can ride along on these.
+    CONVERSATION_ASSIGN = "conversation.assign"
+    CONVERSATION_UNASSIGN = "conversation.unassign"
+    CONVERSATION_REASSIGN = "conversation.reassign"
     # A caller passed a role check but asked for a resource belonging to another
     # tenant, and was refused. Always a FAILURE record: it describes an attempt,
     # never an access. This is the only audit action that should never appear in

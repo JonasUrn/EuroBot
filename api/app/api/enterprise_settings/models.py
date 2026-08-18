@@ -15,10 +15,23 @@ _HTTPS_ORIGIN_RE = re.compile(
 
 
 MAX_ENABLED_LANGUAGES = 10
+MAX_FALLBACK_MESSAGE_LENGTH = 1000
 
 
 class PlanType(StrEnum):
     TRIAL = "trial"
+
+
+class EscalationMode(StrEnum):
+    """What happens when the assistant cannot answer.
+
+    An enum rather than a boolean so a future deferred-ticket or
+    email-capture mode slots in without a migration. `HUMAN_HANDOFF` is the
+    default because it is today's behaviour.
+    """
+
+    HUMAN_HANDOFF = "human_handoff"
+    AI_ONLY = "ai_only"
 
 
 def _validate_language_code(value: str) -> str:
@@ -53,6 +66,10 @@ class OrgSettingsResponse(BaseModel):
     title: str
     default_language: str = DEFAULT_LANGUAGE_CODE
     enabled_languages: list[str] = [DEFAULT_LANGUAGE_CODE]
+    escalation_mode: EscalationMode = EscalationMode.HUMAN_HANDOFF
+    # Keyed by BCP-47 code. What the assistant says instead of proposing a
+    # handoff when the org runs AI-only.
+    fallback_messages: dict[str, str] = {}
     plan_type: PlanType = PlanType.TRIAL
     usage_embedding_cost: float = 0
     usage_reply_cost: float = 0
@@ -97,6 +114,10 @@ class OrgSettingsPublicResponse(BaseModel):
     # single-language install).
     default_language: str = DEFAULT_LANGUAGE_CODE
     enabled_languages: list[str] = [DEFAULT_LANGUAGE_CODE]
+    # The widget needs this to know whether to render any human affordance at
+    # all. The fallback messages themselves are not public -- they arrive as
+    # ordinary assistant messages when they are actually needed.
+    escalation_mode: EscalationMode = EscalationMode.HUMAN_HANDOFF
 
 
 class OrgSettingsPatch(BaseModel):
@@ -104,6 +125,8 @@ class OrgSettingsPatch(BaseModel):
     logo: str | None = None
     default_language: str | None = None
     enabled_languages: list[str] | None = None
+    escalation_mode: EscalationMode | None = None
+    fallback_messages: dict[str, str] | None = None
     allow_anonymous_reference_docs: bool | None = None
     allow_logged_in_reference_docs: bool | None = None
     allow_reference_highlights: bool | None = None
@@ -117,6 +140,24 @@ class OrgSettingsPatch(BaseModel):
     @classmethod
     def validate_enabled_languages(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else _validate_enabled_languages(v)
+
+    @field_validator("fallback_messages")
+    @classmethod
+    def validate_fallback_messages(
+        cls, v: dict[str, str] | None
+    ) -> dict[str, str] | None:
+        if v is None:
+            return None
+        normalized: dict[str, str] = {}
+        for code, message in v.items():
+            text = (message or "").strip()
+            if len(text) > MAX_FALLBACK_MESSAGE_LENGTH:
+                raise ValueError(
+                    f"Fallback message for '{code}' exceeds "
+                    f"{MAX_FALLBACK_MESSAGE_LENGTH} characters"
+                )
+            normalized[_validate_language_code(code)] = text
+        return normalized
 
     @model_validator(mode="after")
     def validate_default_is_enabled(self) -> "OrgSettingsPatch":

@@ -1,4 +1,4 @@
-# Epic 01 — Compliance rules across the agent instruction infrastructure
+# Epic 01 — Compliance rules across the agent instruction infrastructure - DONE
 
 > **Sequence:** first. Depends on nothing, blocks nothing. Ship independently.
 > **Decisions:** see `00-plan.md`. **Paths are repo-root relative.**

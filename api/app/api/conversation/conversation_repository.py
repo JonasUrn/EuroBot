@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
+from bson import ObjectId
 from fastapi import Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -108,9 +109,57 @@ class ConversationRepository(BaseRepository):
     ) -> None:
         await self.update(conversation_id, {"last_user_message_at": timestamp})
 
-    async def assign(
-        self, conversation_id: str, employee_id: str, employee_email: str
+    async def claim(
+        self, conversation_id: str, employee_id: str, employee_email: str | None
     ) -> dict | None:
+        """
+        Assign an unassigned open conversation, atomically.
+
+        The "is it already assigned?" check is part of the update filter rather
+        than a read the service does first. With a read-then-write, two agents
+        clicking *Assign* in the same moment both pass the check and the second
+        write silently wins -- the first agent believes they own a ticket
+        someone else is now handling.
+
+        Returns `None` when the filter matched nothing, which the service turns
+        into a 409. That is the same status the read-then-write version
+        returned, so existing callers and tests keep their contract; only the
+        race closes.
+        """
+        result = await self.collection.update_one(
+            {
+                "_id": ObjectId(conversation_id),
+                "status": ConversationStatus.OPEN.value,
+                "$or": [
+                    {"assigned_employee_id": None},
+                    {"assigned_employee_id": {"$exists": False}},
+                ],
+            },
+            {
+                "$set": {
+                    "assigned_employee_id": employee_id,
+                    "assigned_employee_email": employee_email,
+                    "status": ConversationStatus.EMPLOYEE.value,
+                    "updated_at": datetime.now(UTC),
+                }
+            },
+        )
+        if result.matched_count == 0:
+            return None
+        return await self.get_by_id(conversation_id)
+
+    async def force_assign(
+        self, conversation_id: str, employee_id: str, employee_email: str | None
+    ) -> dict | None:
+        """
+        Admin reassignment: move a ticket regardless of who currently holds it.
+
+        Unconditional on purpose. `claim` exists so an employee cannot take a
+        ticket out from under a colleague; an admin moving a ticket whose owner
+        has gone home is the case that had no path at all before -- `assign`
+        demanded `status == open` and `unassign` demanded you *be* the
+        assignee, so an assigned ticket was stuck.
+        """
         return await self.update(
             conversation_id,
             {

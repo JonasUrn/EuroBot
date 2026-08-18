@@ -1,4 +1,4 @@
-# Epic 02 — Multilanguage assistant replies
+# Epic 02 — Multilanguage assistant replies - DONE
 
 > **Sequence:** second. Depends on nothing. **Blocks epics 03 and 04.**
 > **Decisions:** D8–D12 in `00-plan.md`. **Paths are repo-root relative.**

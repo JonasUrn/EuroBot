@@ -566,7 +566,7 @@ class TestConversationService:
                 "assigned_employee_id": None,
             }
         )
-        mock_repo.assign = AsyncMock(
+        mock_repo.claim = AsyncMock(
             return_value={
                 "id": "conv_1",
                 "user_id": "user_1",

@@ -1,3 +1,4 @@
+from app.api.infrastructure.langchain.verdict import PROMPT_INSTRUCTION
 from app.api.infrastructure.languages import (
     allowed_languages_clause,
     strings_for,
@@ -17,6 +18,8 @@ class LangChainConfig:
     MAX_CONTEXT_CHARS: int = config.get("max_context_chars", 6000)
 
     SYSTEM_PROMPT: str = """You are a customer support assistant. You do NOT have a name - never make one up.
+
+{verdict_instruction}
 
 For greetings (hello, hi, etc.): Respond with a brief, friendly greeting.
 
@@ -43,9 +46,13 @@ Conversation history:
 
 Question: {question}
 
-Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES)
+Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES).replace(
+        "{verdict_instruction}", PROMPT_INSTRUCTION
+    )
 
     INTERNAL_SYSTEM_PROMPT: str = """You are a specialist assistant helping company employees and support staff. You do NOT have a name - never make one up.
+
+{verdict_instruction}
 
 For greetings (hello, hi, etc.): Respond with a brief, friendly greeting.
 
@@ -72,7 +79,9 @@ Conversation history:
 
 Question: {question}
 
-Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES)
+Answer:""".replace("{allowed_languages}", _ALLOWED_LANGUAGES).replace(
+        "{verdict_instruction}", PROMPT_INSTRUCTION
+    )
 
     # Localised bot copy now lives in `infrastructure/languages.py`, keyed by
     # BCP-47 code, so that registering a language and forgetting its strings is

@@ -1,4 +1,4 @@
-# Epic 04 — Escalation modes and handoff hardening
+# Epic 04 — Escalation modes and handoff hardening - DONE
 
 > **Sequence:** last. **Depends on epic 02** (per-language fallback messages) and
 > **epic 03** (slash commands gone, popup exists to hide the human button in).

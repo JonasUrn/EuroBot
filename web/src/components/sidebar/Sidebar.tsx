@@ -27,6 +27,9 @@ export function Sidebar({ onNewChat }: SidebarProps) {
   } = useChatContext();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [enabledLanguages, setEnabledLanguages] = useState<string[]>([]);
+  // D2: hidden in AI-only mode, where there is nobody to escalate to. The
+  // data-rights entries below it are never hidden.
+  const [humanHandoffEnabled, setHumanHandoffEnabled] = useState(true);
 
   // Logged-in customers had no rights UI at all before this — the slash
   // commands were the only route, and nothing advertised them.
@@ -40,6 +43,7 @@ export function Sidebar({ onNewChat }: SidebarProps) {
         const match = orgs.find((org) => org.enterprise_id === enterpriseId);
         if (!cancelled && match) {
           setEnabledLanguages(match.enabled_languages ?? []);
+          setHumanHandoffEnabled(match.escalation_mode !== 'ai_only');
         }
       })
       .catch(() => {});
@@ -148,7 +152,9 @@ export function Sidebar({ onNewChat }: SidebarProps) {
                 : undefined
             }
             onTalkToHuman={
-              activeConversation && activeConversation.status === 'bot'
+              humanHandoffEnabled &&
+              activeConversation &&
+              activeConversation.status === 'bot'
                 ? () => void requestHuman(activeConversation.id)
                 : undefined
             }

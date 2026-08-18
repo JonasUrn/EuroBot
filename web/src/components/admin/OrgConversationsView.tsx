@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/cn';
 import { languageAdminLabel } from '@/lib';
 import { useAuth } from '@/context';
+import { usersApi } from '@/api';
 import { conversationsApi } from '@/api/conversations';
 import { messagesApi } from '@/api/messages';
 import type {
@@ -262,6 +263,60 @@ export function OrgConversationsView() {
     }
   }, [selectedConversation, showToast, upsertConversation]);
 
+  /**
+   * Agents this admin can hand a ticket to. Loaded once, admin-only, because
+   * the dropdown is the only consumer -- an employee cannot reassign.
+   */
+  const [assignableAgents, setAssignableAgents] = useState<
+    { id: string; email: string }[]
+  >([]);
+  useEffect(() => {
+    if (!isAdmin || !user?.enterprise_id) return;
+    let cancelled = false;
+    usersApi
+      .listByOrg(user.enterprise_id)
+      .then((people) => {
+        if (cancelled) return;
+        setAssignableAgents(
+          people
+            .filter((person) =>
+              ['employee', 'admin', 'owner'].includes(person.role)
+            )
+            .map((person) => ({ id: person.id, email: person.email ?? '' }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, user?.enterprise_id]);
+
+  /**
+   * Give the ticket to a named agent.
+   *
+   * `assign-to` only works on an unassigned open ticket; `reassign` moves one
+   * that is already held. Picking between them here keeps the dropdown a
+   * single control rather than making the admin know which case they are in.
+   */
+  const handleAssignTo = useCallback(
+    async (employeeId: string) => {
+      if (!selectedConversation || !employeeId) return;
+      setIsActioning(true);
+      try {
+        const updated = selectedConversation.assigned_employee_id
+          ? await conversationsApi.reassign(selectedConversation.id, employeeId)
+          : await conversationsApi.assignTo(selectedConversation.id, employeeId);
+        upsertConversation(updated);
+        setSelectedConversation(updated);
+      } catch {
+        showToast('Could not reassign this conversation.');
+      } finally {
+        setIsActioning(false);
+      }
+    },
+    [selectedConversation, showToast, upsertConversation]
+  );
+
   const handleUnassign = useCallback(async () => {
     if (!selectedConversation) return;
     setIsActioning(true);
@@ -318,7 +373,11 @@ export function OrgConversationsView() {
   };
 
   const isMine = selectedConversation?.assigned_employee_id === user?.id;
-  const canReply = isMine && selectedConversation?.status !== 'closed';
+  // Admins can reply to any conversation in their enterprise without claiming
+  // it (D15) -- the server allows it, and the composer has to agree or the
+  // permission is unreachable from the product.
+  const canReply =
+    (isMine || isAdmin) && selectedConversation?.status !== 'closed';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -549,7 +608,29 @@ export function OrgConversationsView() {
                       }`}
                   </p>
                 </div>
-                <div className="ml-auto flex shrink-0 gap-2">
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  {isAdmin &&
+                    selectedConversation.status !== 'closed' &&
+                    assignableAgents.length > 0 && (
+                      <select
+                        aria-label="Assign to"
+                        value={selectedConversation.assigned_employee_id ?? ''}
+                        disabled={isActioning}
+                        onChange={(event) =>
+                          void handleAssignTo(event.target.value)
+                        }
+                        className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[12.5px]"
+                      >
+                        <option value="" disabled>
+                          Assign to…
+                        </option>
+                        {assignableAgents.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.id === user?.id ? 'Me' : agent.email}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   {selectedConversation.status === 'open' &&
                     !selectedConversation.assigned_employee_id && (
                       <Button
