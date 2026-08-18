@@ -94,6 +94,7 @@ def _make_service() -> tuple[ChatMessageService, MagicMock]:
             _make_org_settings_service(),
             notification_service,
             mock_pii_service(),
+            mock_audit_service(),
         ),
         message_repo,
     )

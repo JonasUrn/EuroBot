@@ -27,6 +27,17 @@ class AuditAction(StrEnum):
     ENTERPRISE_CASCADE_DELETE = "enterprise.cascade_delete"
     AUTH_LOGIN = "auth.login"
     AUTH_ADMIN_LOGIN = "auth.admin_login"
+    CONSENT_GIVEN = "consent.given"
+    CONSENT_WITHDRAWN = "consent.withdrawn"
+    # Art. 15/20. A bulk read of everything held about one person, which is why
+    # it is recorded even though the reader is the data subject.
+    DATA_EXPORT = "data.export"
+    # Art. 17. Writes a tombstone with per-collection counts.
+    DATA_ERASURE = "data.erasure"
+    # An in-chat rights command was invoked (/human, /mydata, /deletemydata).
+    # Records that the route was used; the export or erasure it leads to is
+    # audited separately by the endpoint that actually does the work.
+    RIGHTS_COMMAND = "rights.command"
 
 
 class AuditResourceType(StrEnum):
@@ -35,6 +46,7 @@ class AuditResourceType(StrEnum):
     ENTERPRISE = "enterprise"
     USER = "user"
     COLLECTION = "collection"
+    CONSENT = "consent"
 
 
 class AuditActorType(StrEnum):

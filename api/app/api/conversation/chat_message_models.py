@@ -19,6 +19,12 @@ class AssistantResponseType(StrEnum):
 class AnswerType(StrEnum):
     ANSWER = "answer"
     HANDOFF_PROPOSAL = "handoff_proposal"
+    # Directives emitted by the in-chat rights commands. They carry no data
+    # themselves -- the client acts on them by calling the authenticated
+    # /users/me endpoints, so the export and erasure logic keeps exactly one
+    # entry point, one authorization check and one audit record.
+    DATA_EXPORT_OFFER = "data_export_offer"
+    DATA_ERASURE_OFFER = "data_erasure_offer"
 
 
 class SourceType(StrEnum):

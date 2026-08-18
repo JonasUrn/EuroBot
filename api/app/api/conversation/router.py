@@ -287,6 +287,7 @@ async def send_message(
             user_message=data.content,
             requester_role=current_user.role,
             conversation_mode=conversation.mode,
+            user_id=current_user.id,
         ),
         media_type="text/event-stream",
         headers={

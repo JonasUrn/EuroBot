@@ -1,4 +1,4 @@
-import { apiClient, getApiBaseUrl, getTokenKey } from './client';
+import { apiClient, getApiBaseUrl, readAuthToken } from './client';
 import { createSSEStream } from '@/lib/sse';
 import type {
   ChatMessage,
@@ -8,8 +8,7 @@ import type {
 } from '@/types';
 
 function getAuthHeader(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  const token = localStorage.getItem(getTokenKey());
+  const token = readAuthToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

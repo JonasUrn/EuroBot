@@ -2,8 +2,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from app.api.auth.dependencies import require_employee
+from app.api.auth.dependencies import require_authenticated, require_employee
 from app.api.infrastructure.email_invites.service import EmailInviteService
+from app.api.infrastructure.rate_limit import data_rights_rate_limiter
+from app.api.user.data_rights_models import (
+    DataExport,
+    ErasureRequest,
+    ErasureResponse,
+    ErasureTokenResponse,
+)
+from app.api.user.data_rights_service import DataRightsService
 from app.api.user.models import (
     UserCreate,
     UserInviteCreate,
@@ -52,6 +60,51 @@ async def get_users_by_organization(
     if current_user.enterprise_id != enterprise_id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
     return await service.get_by_enterprise_id(enterprise_id)
+
+
+# The three `/users/me/...` routes below must stay above `/users/{user_id}`.
+# FastAPI matches in declaration order, so if they moved down, "me" would be
+# read as a user id and the data-rights endpoints would 404 behind a lookup.
+
+
+@router.get(
+    "/me/export",
+    response_model=DataExport,
+    dependencies=[Depends(data_rights_rate_limiter)],
+)
+async def export_my_data(
+    service: Annotated[DataRightsService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_authenticated)],
+) -> DataExport:
+    return await service.export(current_user)
+
+
+@router.post(
+    "/me/data/erasure-token",
+    response_model=ErasureTokenResponse,
+    dependencies=[Depends(data_rights_rate_limiter)],
+)
+async def request_erasure_token(
+    service: Annotated[DataRightsService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_authenticated)],
+) -> ErasureTokenResponse:
+    return await service.issue_erasure_token(current_user)
+
+
+@router.delete(
+    "/me/data",
+    response_model=ErasureResponse,
+    dependencies=[Depends(data_rights_rate_limiter)],
+)
+async def erase_my_data(
+    data: ErasureRequest,
+    service: Annotated[DataRightsService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_authenticated)],
+) -> ErasureResponse:
+    deleted = await service.erase(
+        current_user, confirmation_token=data.confirmation_token
+    )
+    return ErasureResponse(deleted=deleted)
 
 
 @router.get("/{user_id}", response_model=UserResponse)

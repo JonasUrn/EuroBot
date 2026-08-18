@@ -9,6 +9,10 @@ const scriptTag = document.currentScript as HTMLScriptElement | null;
 function bootstrap() {
   const enterpriseId = scriptTag?.getAttribute('data-enterprise-id') ?? '';
   const backendUrl = scriptTag?.getAttribute('data-backend') ?? '';
+  // The Art. 13 notice links here. Optional: an enterprise that embeds the
+  // widget is the controller for its own customers, so it should normally
+  // point at its own policy. Falls back to the platform's.
+  const privacyUrl = scriptTag?.getAttribute('data-privacy-url') ?? '';
 
   if (!enterpriseId) {
     console.warn(
@@ -24,6 +28,10 @@ function bootstrap() {
   if (backendUrl) {
     (window as { __FLOWABOT_BACKEND_URL__?: string }).__FLOWABOT_BACKEND_URL__ =
       backendUrl;
+  }
+  if (privacyUrl) {
+    (window as { __FLOWABOT_PRIVACY_URL__?: string }).__FLOWABOT_PRIVACY_URL__ =
+      privacyUrl;
   }
   (window as { __FLOWABOT_WIDGET_MODE__?: boolean }).__FLOWABOT_WIDGET_MODE__ =
     true;

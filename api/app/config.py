@@ -121,6 +121,13 @@ VALUES = {
     "retention_pii_token_map_hours": int(
         os.getenv("RETENTION_PII_TOKEN_MAP_HOURS", "24")
     ),
+    # A consent record is the evidence that processing was lawful, so it has to
+    # outlive the data it authorised -- otherwise the conversation is still
+    # there and the proof it was allowed is not. Validated against the
+    # conversation window at startup.
+    "retention_consent_records_days": int(
+        os.getenv("RETENTION_CONSENT_RECORDS_DAYS", "1095")
+    ),
     # PII masking on the chat path and redaction at document ingestion. The kill
     # switch exists for incident response, not for tuning: with it off, raw
     # customer data reaches the LLM and the embeddings provider again.
@@ -149,6 +156,14 @@ VALUES = {
     "rate_limit_anonymous_message_window_seconds": int(
         os.getenv("RATE_LIMIT_ANONYMOUS_MESSAGE_WINDOW_SECONDS", "60")
     ),
+    "rate_limit_data_rights_max_requests": int(
+        os.getenv("RATE_LIMIT_DATA_RIGHTS_MAX_REQUESTS", "5")
+    ),
+    "rate_limit_data_rights_window_seconds": int(
+        os.getenv("RATE_LIMIT_DATA_RIGHTS_WINDOW_SECONDS", "300")
+    ),
+    # Window in which a confirmation token issued for an erasure stays valid.
+    "erasure_token_ttl_seconds": int(os.getenv("ERASURE_TOKEN_TTL_SECONDS", "300")),
     "gpt_5_4_nano_input_per_1m_usd": float(
         os.getenv("GPT_5_4_NANO_INPUT_PER_1M_USD", "0.22")
     ),
@@ -196,6 +211,17 @@ def validate_startup_config() -> None:
             f"RETENTION_CONVERSATIONS_DAYS ({conversations_days}) must be greater "
             f"than RETENTION_MESSAGES_DAYS ({messages_days}), otherwise "
             "conversations expire before their messages and leave orphans."
+        )
+
+    # A consent record proves the processing it authorised was lawful. If it
+    # expires first, the conversation outlives its own justification and the
+    # record is gone exactly when an auditor would ask for it.
+    consent_days = config["retention_consent_records_days"]
+    if consent_days <= conversations_days:
+        raise ValueError(
+            f"RETENTION_CONSENT_RECORDS_DAYS ({consent_days}) must be greater than "
+            f"RETENTION_CONVERSATIONS_DAYS ({conversations_days}), otherwise the "
+            "consent record expires before the data it authorised."
         )
 
     if config["environment"] == "test":

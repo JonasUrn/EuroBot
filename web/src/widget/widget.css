@@ -615,6 +615,88 @@ input {
   text-transform: uppercase;
 }
 
+/* Transient confirmation after an export or erasure. Uses the sage palette so
+   it reads as a success, distinct from .widget-error's clay. */
+.widget-notice-banner {
+  margin: 0;
+  border-bottom: 1px solid rgba(79, 107, 75, 0.15);
+  background: var(--sage);
+  padding: 8px 14px;
+  color: var(--sage-deep);
+  font-size: 11.5px;
+}
+
+/* GDPR Art. 15/17 controls, sitting next to the memory card because both are
+   about what the browser and the server hold on to. */
+.widget-rights {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.widget-rights-label {
+  color: var(--fg-faint);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.widget-rights button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--indigo);
+  font-size: 10.5px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.widget-rights button:hover:not(:disabled) {
+  color: var(--indigo-deep);
+}
+
+.widget-rights button:disabled {
+  cursor: default;
+  color: var(--fg-faint);
+}
+
+.widget-rights-danger {
+  color: var(--clay-deep) !important;
+}
+
+.widget-rights-danger:hover:not(:disabled) {
+  color: #8a4230 !important;
+}
+
+.widget-privacy-notice {
+  margin: 8px 0 0;
+  color: var(--fg-faint);
+  font-size: 9.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.widget-privacy-notice a {
+  color: var(--fg-subtle);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.widget-confirm-icon-danger {
+  background: var(--clay);
+  color: var(--clay-deep);
+}
+
+.widget-confirm-danger {
+  border-color: var(--clay-deep) !important;
+  background: var(--clay-deep) !important;
+}
+
 .widget-confirm-backdrop {
   position: absolute;
   z-index: 5;

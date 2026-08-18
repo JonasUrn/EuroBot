@@ -137,9 +137,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         response_type: message.response_type,
         answer_type: message.answer_type ?? undefined,
       });
+      // A rights-command directive is an answer, not a failure to answer, so
+      // it must never open the "talk to a person?" modal. Checked explicitly
+      // rather than relying on the response_type the backend happens to send.
+      const isRightsDirective =
+        message.answer_type === 'data_export_offer' ||
+        message.answer_type === 'data_erasure_offer';
       const isHandoffProposal =
-        message.response_type === 'not_answered' ||
-        message.answer_type === 'handoff_proposal';
+        !isRightsDirective &&
+        (message.response_type === 'not_answered' ||
+          message.answer_type === 'handoff_proposal');
       if (isHandoffProposal && message.conversation_id) {
         setHandoffProposals((prev) => ({
           ...prev,

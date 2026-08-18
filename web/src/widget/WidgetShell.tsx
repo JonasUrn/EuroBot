@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth, useChatContext } from '@/context';
 import { ChatWindow } from '@/components/chat/ChatWindow';
-import { orgSettingsApi } from '@/api';
+import { dataRightsApi, orgSettingsApi } from '@/api';
+import { getApiBaseUrl } from '@/api/client';
 import { useWidgetHistory } from './WidgetAuthContext';
+import {
+  WIDGET_TOKEN_KEY,
+  removeStored,
+  resumeKey,
+} from './widgetTokenStorage';
 import type { Conversation } from '@/types';
 
 type WidgetLanguage = 'english' | 'lithuanian';
@@ -31,6 +37,21 @@ const copy = {
     fallbackPreview: 'Open conversation',
     error: 'Something went wrong. Please try again.',
     remembered: 'Chat history is remembered on this browser.',
+    // GDPR Art. 13. Shown at the point of collection, not behind a gate:
+    // answering a question the user opened runs on legitimate interest, and
+    // what is required there is transparency rather than a consent click.
+    notice:
+      'Messages you send are processed to answer your question and stored for a limited period.',
+    noticeLink: 'Privacy policy',
+    rights: 'Your data',
+    exportData: 'Download my data',
+    deleteData: 'Delete my data',
+    exportDone: 'Your data has been downloaded.',
+    deleteTitle: 'Delete all your data?',
+    deleteBody:
+      'This permanently removes your messages, conversations and stored details. It cannot be undone.',
+    deleteConfirm: 'Yes, delete everything',
+    deleteDone: 'Your data has been deleted.',
   },
   lithuanian: {
     assistant: 'DI asistentas',
@@ -55,8 +76,41 @@ const copy = {
     fallbackPreview: 'Atidaryti pokalbį',
     error: 'Kažkas nepavyko. Bandykite dar kartą.',
     remembered: 'Pokalbių istorija prisimenama šioje naršyklėje.',
+    notice:
+      'Jūsų siunčiamos žinutės tvarkomos siekiant atsakyti į jūsų klausimą ir saugomos ribotą laiką.',
+    noticeLink: 'Privatumo politika',
+    rights: 'Jūsų duomenys',
+    exportData: 'Atsisiųsti mano duomenis',
+    deleteData: 'Ištrinti mano duomenis',
+    exportDone: 'Jūsų duomenys atsisiųsti.',
+    deleteTitle: 'Ištrinti visus jūsų duomenis?',
+    deleteBody:
+      'Tai visam laikui pašalins jūsų žinutes, pokalbius ir saugomus duomenis. Šio veiksmo atšaukti negalima.',
+    deleteConfirm: 'Taip, ištrinti viską',
+    deleteDone: 'Jūsų duomenys ištrinti.',
   },
 } as const;
+
+/**
+ * Where the Art. 13 notice links.
+ *
+ * Set per embed via `data-privacy-url`, because the enterprise embedding the
+ * widget is the controller for its own customers and should point at its own
+ * policy. The fallback is made absolute on purpose: the widget runs inside the
+ * customer's page, so a relative "/privacy" would resolve against *their*
+ * domain and 404.
+ */
+function privacyPolicyUrl(): string {
+  if (typeof window === 'undefined') return '/privacy';
+  const configured = (window as { __FLOWABOT_PRIVACY_URL__?: string })
+    .__FLOWABOT_PRIVACY_URL__;
+  if (configured) return configured;
+  try {
+    return new URL('/privacy', getApiBaseUrl()).toString();
+  } catch {
+    return '/privacy';
+  }
+}
 
 function formatRelativeTime(date: string, language: WidgetLanguage): string {
   const elapsed = Math.max(0, Date.now() - new Date(date).getTime());
@@ -104,6 +158,9 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [rememberBusy, setRememberBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmErasure, setConfirmErasure] = useState(false);
+  const [rightsBusy, setRightsBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const {
@@ -212,6 +269,57 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
     }
   }, [forgetChats, t.error]);
 
+  const handleExport = useCallback(async () => {
+    setRightsBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await dataRightsApi.export();
+      // Handed straight to the browser as a file. The export is returned
+      // inline rather than stored behind a link, so there is no second copy
+      // of the person's data sitting anywhere waiting to be secured.
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `my-data-${data.generated_at.slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setNotice(t.exportDone);
+    } catch {
+      setError(t.error);
+    } finally {
+      setRightsBusy(false);
+    }
+  }, [t.error, t.exportDone]);
+
+  const handleErasure = useCallback(async () => {
+    setRightsBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      // Two calls: the confirmation token is what stops a captured widget
+      // token being enough on its own to destroy someone's data.
+      const { confirmation_token } = await dataRightsApi.requestErasureToken();
+      await dataRightsApi.erase(confirmation_token);
+      setConfirmErasure(false);
+      setNotice(t.deleteDone);
+      // The identity is gone server-side; drop the local credentials so the
+      // next message starts a genuinely new anonymous session.
+      removeStored(WIDGET_TOKEN_KEY);
+      removeStored(resumeKey(enterpriseId));
+      window.location.reload();
+    } catch {
+      setError(t.error);
+    } finally {
+      setRightsBusy(false);
+    }
+  }, [enterpriseId, t.deleteDone, t.error]);
+
   const isLoading = authLoading || (isAuthenticated && conversationsLoading);
 
   return (
@@ -264,6 +372,7 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
           </div>
 
           {error && <p className="widget-error">{error}</p>}
+          {notice && <p className="widget-notice-banner">{notice}</p>}
 
           <div className="widget-content">
             {isLoading ? (
@@ -354,6 +463,24 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                       </label>
                     )}
                   </div>
+                  <div className="widget-rights">
+                    <span className="widget-rights-label">{t.rights}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport()}
+                      disabled={rightsBusy || !isAuthenticated}
+                    >
+                      {t.exportData}
+                    </button>
+                    <button
+                      type="button"
+                      className="widget-rights-danger"
+                      onClick={() => setConfirmErasure(true)}
+                      disabled={rightsBusy || !isAuthenticated}
+                    >
+                      {t.deleteData}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="widget-primary-cta"
@@ -365,6 +492,18 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                       <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
                     </svg>
                   </button>
+                  {/* Art. 13 notice at the point of collection. Deliberately
+                      not a gate -- the user can start typing immediately. */}
+                  <p className="widget-privacy-notice">
+                    {t.notice}{' '}
+                    <a
+                      href={privacyPolicyUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t.noticeLink}
+                    </a>
+                  </p>
                   <p className="widget-powered">Powered by EuroBot</p>
                 </div>
               </div>
@@ -406,6 +545,42 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
                     disabled={handoffBusy}
                   >
                     {t.confirm}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {confirmErasure && (
+            <div className="widget-confirm-backdrop">
+              <div
+                className="widget-confirm"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="widget-erasure-title"
+              >
+                <span className="widget-confirm-icon widget-confirm-icon-danger">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                  </svg>
+                </span>
+                <h2 id="widget-erasure-title">{t.deleteTitle}</h2>
+                <p>{t.deleteBody}</p>
+                <div>
+                  <button
+                    type="button"
+                    className="widget-confirm-cancel"
+                    onClick={() => setConfirmErasure(false)}
+                    disabled={rightsBusy}
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="widget-confirm-submit widget-confirm-danger"
+                    onClick={() => void handleErasure()}
+                    disabled={rightsBusy}
+                  >
+                    {t.deleteConfirm}
                   </button>
                 </div>
               </div>

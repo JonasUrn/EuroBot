@@ -27,6 +27,7 @@ from app.api.enterprise_settings.models import (
 )
 from app.api.user.models import UserRole
 from app.config import config
+from tests.audit.steps import mock_audit_service
 from tests.pii.steps import mock_pii_service
 
 
@@ -43,6 +44,7 @@ class TestChatMessageService:
             MagicMock(),
             MagicMock(),
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         saved = await service._save_message(
@@ -74,6 +76,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             MagicMock(),
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = await service._response_language_for("ent_1", "What did I ask before?")
@@ -99,6 +102,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             MagicMock(),
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = await service._response_language_for(
@@ -111,7 +115,12 @@ class TestChatMessageService:
         self,
     ):
         service = ChatMessageService(
-            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = service._handoff_message_for("lithuanian")
@@ -151,6 +160,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             mock_notification_service,
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = await service.get_chat_history("conv_1", page=1, page_size=50)
@@ -190,6 +200,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             mock_notification_service,
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = await service.send_employee_message("conv_1", "ent_1", "I can help")
@@ -224,6 +235,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             mock_notification_service,
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         result = service._to_response(
@@ -259,6 +271,7 @@ class TestChatMessageService:
             mock_org_settings_service,
             mock_notification_service,
             mock_pii_service(),
+            mock_audit_service(),
         )
 
         events = []
@@ -377,6 +390,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 mock_notification_service,
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -526,6 +540,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -590,6 +605,7 @@ class TestChatMessageService:
                 MagicMock(),
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -692,6 +708,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -717,7 +734,12 @@ class TestChatMessageService:
         self,
     ):
         service = ChatMessageService(
-            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
         )
 
         content = (
@@ -829,6 +851,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -936,6 +959,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []
@@ -957,7 +981,12 @@ class TestChatMessageService:
         self,
     ):
         service = ChatMessageService(
-            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
         )
 
         content = (
@@ -1000,7 +1029,12 @@ class TestChatMessageService:
         self,
     ):
         service = ChatMessageService(
-            MagicMock(), MagicMock(), MagicMock(), MagicMock(), mock_pii_service()
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
         )
 
         content = (
@@ -1115,6 +1149,7 @@ class TestChatMessageService:
                 mock_org_settings_service,
                 MagicMock(),
                 mock_pii_service(),
+                mock_audit_service(),
             )
 
             events = []

@@ -68,16 +68,44 @@ function parseErrorMessage(responseText: string, status: number): string {
   return responseText;
 }
 
+export function isWidgetMode(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as { __FLOWABOT_WIDGET_MODE__?: boolean })
+        .__FLOWABOT_WIDGET_MODE__
+    )
+  );
+}
+
 export function getTokenKey(): string {
-  return typeof window !== 'undefined' &&
-    (window as { __FLOWABOT_WIDGET_MODE__?: boolean }).__FLOWABOT_WIDGET_MODE__
-    ? 'flowabot_widget_token'
-    : 'access_token';
+  return isWidgetMode() ? 'flowabot_widget_token' : 'access_token';
+}
+
+/**
+ * Reads the auth token, session storage first.
+ *
+ * In the widget the anonymous identity lives in `sessionStorage` by default,
+ * and is only promoted to `localStorage` when the user opts into "Remember
+ * chats" (GDPR Task D1). Every reader has to go through here, or the token
+ * becomes invisible to whichever call site still assumes `localStorage` and
+ * the widget silently falls back to creating a second anonymous user.
+ */
+export function readAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const key = getTokenKey();
+  return sessionStorage.getItem(key) ?? localStorage.getItem(key);
+}
+
+export function clearAuthToken(): void {
+  if (typeof window === 'undefined') return;
+  const key = getTokenKey();
+  sessionStorage.removeItem(key);
+  localStorage.removeItem(key);
 }
 
 function getAuthHeader(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  const token = localStorage.getItem(getTokenKey());
+  const token = readAuthToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -109,11 +137,8 @@ export async function apiClient<T>(
     if (!response.ok) {
       if (response.status === 401 && !skipRedirectOn401) {
         if (typeof window !== 'undefined') {
-          localStorage.removeItem(getTokenKey());
-          if (
-            !(window as { __FLOWABOT_WIDGET_MODE__?: boolean })
-              .__FLOWABOT_WIDGET_MODE__
-          ) {
+          clearAuthToken();
+          if (!isWidgetMode()) {
             window.location.href = '/';
           }
         }
