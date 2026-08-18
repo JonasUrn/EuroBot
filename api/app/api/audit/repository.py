@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import Depends
@@ -47,6 +48,60 @@ class AuditRepository:
             .limit(limit)
         )
         return await cursor.to_list(length=limit)
+
+    async def scope_for_actor(
+        self, actor_id: str | None, start: datetime, end: datetime
+    ) -> dict[str, Any]:
+        """
+        Art. 33(3)(a) scope query: what did this actor touch in this window?
+
+        Returns counts and cardinalities only -- never the affected ids. Runs as
+        one aggregation so the answer is available in seconds during an incident,
+        which is the whole point of having it precomputed rather than assembled
+        by hand against a 72-hour deadline. Covered by the
+        `(actor_id, timestamp)` index.
+        """
+        pipeline = [
+            {
+                "$match": {
+                    "actor_id": actor_id,
+                    "timestamp": {"$gte": start, "$lte": end},
+                }
+            },
+            {
+                "$group": {
+                    "_id": None,
+                    "total_records": {"$sum": 1},
+                    "resources": {"$addToSet": "$resource_id"},
+                    "enterprises": {"$addToSet": "$enterprise_id"},
+                    "resource_types": {"$push": "$resource_type"},
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "total_records": 1,
+                    "distinct_resources": {"$size": "$resources"},
+                    "distinct_enterprises": {"$size": "$enterprises"},
+                    "resource_types": 1,
+                }
+            },
+        ]
+        results = await self.collection.aggregate(pipeline).to_list(length=1)
+        if not results:
+            return {
+                "total_records": 0,
+                "distinct_resources": 0,
+                "distinct_enterprises": 0,
+                "records_by_resource_type": {},
+            }
+
+        result = results[0]
+        by_type: dict[str, int] = {}
+        for resource_type in result.pop("resource_types", []):
+            by_type[resource_type] = by_type.get(resource_type, 0) + 1
+        result["records_by_resource_type"] = by_type
+        return result
 
     async def iter_chain(self, chain_id: str) -> list[dict]:
         cursor = (

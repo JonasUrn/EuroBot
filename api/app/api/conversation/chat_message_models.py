@@ -60,6 +60,11 @@ class ChatMessageResponse(BaseModel):
     total_tokens: int | None = None
     model_provider: str | None = None
     model_name: str | None = None
+    # AI Act Art. 50(2), applicable from 2 Dec 2026. Machine-readable marking,
+    # not statistical watermarking. Defaults False so messages stored before
+    # Task F3 read back as human-authored rather than as an unknown -- a missing
+    # marker must never be mistaken for a positive one.
+    ai_generated: bool = False
     sources: list[SourceReference] = Field(default_factory=list)
     created_at: datetime
 
@@ -80,4 +85,5 @@ class StreamingChunk(BaseModel):
     total_tokens: int | None = None
     model_provider: str | None = None
     model_name: str | None = None
+    ai_generated: bool = False
     sources: list[SourceReference] = Field(default_factory=list)

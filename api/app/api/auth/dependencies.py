@@ -3,6 +3,13 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.api.audit.models import (
+    AuditAction,
+    AuditResourceType,
+    AuditStatus,
+    actor_type_for_role,
+)
+from app.api.audit.service import AuditService
 from app.api.auth.models import TokenPayload
 from app.api.auth.service import AuthService
 from app.api.user.models import UserResponse, UserRole
@@ -48,6 +55,53 @@ def require_role(*allowed_roles: UserRole):
         return current_user
 
     return role_checker
+
+
+async def verify_enterprise_access(
+    *,
+    resource_enterprise_id: str | None,
+    current_user: UserResponse,
+    audit: AuditService,
+    resource_type: AuditResourceType,
+    resource_id: str,
+    status_code: int = 403,
+    detail: str = "Insufficient permissions",
+) -> None:
+    """
+    Object-level authorization: does *this* record belong to the caller's tenant?
+
+    `require_role` and friends answer "may this kind of user do this kind of
+    thing" and stop there, which is why a role check alone lets an employee of
+    tenant A fetch tenant B's record by guessing its id. Every endpoint that
+    takes a resource id needs this check on top of the role check.
+
+    The refusal is audited rather than silently 403'd. Guessing ids is an attack
+    with a recognisable shape, and Task E1's `cross_tenant_attempt` detector
+    escalates a single occurrence of the record written here.
+
+    The record is filed under the *caller's* `enterprise_id`, not the target's.
+    `chain_id` follows `enterprise_id`, so using the target would scatter one
+    actor's probing across the chains of the tenants they probed and hide the
+    pattern in the one place it is legible.
+
+    `status_code` exists because a couple of endpoints deliberately answer 404
+    instead of 403 so a caller cannot enumerate which ids exist. That is the
+    stronger behaviour and should not be flattened to 403 just to share this
+    helper -- the audit record is the part that has to be uniform.
+    """
+    if resource_enterprise_id == current_user.enterprise_id:
+        return
+
+    await audit.record_safe(
+        action=AuditAction.ACCESS_CROSS_TENANT_DENIED,
+        resource_type=resource_type,
+        actor_id=current_user.id,
+        actor_type=actor_type_for_role(current_user.role),
+        resource_id=resource_id,
+        enterprise_id=current_user.enterprise_id,
+        status=AuditStatus.FAILURE,
+    )
+    raise HTTPException(status_code=status_code, detail=detail)
 
 
 require_owner = require_role(UserRole.OWNER)

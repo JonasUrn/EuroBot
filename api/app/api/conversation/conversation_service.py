@@ -96,6 +96,8 @@ class ConversationService:
                         "total_tokens": None,
                         "model_provider": config["model_provider"],
                         "model_name": config["model_name"],
+                        # Art. 50(2): the greeting is machine-produced too.
+                        "ai_generated": True,
                         "created_at": now,
                     }
                 )
@@ -381,6 +383,7 @@ class ConversationService:
                     "total_tokens": None,
                     "model_provider": config["model_provider"],
                     "model_name": config["model_name"],
+                    "ai_generated": True,
                     "created_at": datetime.now(UTC),
                 }
             )

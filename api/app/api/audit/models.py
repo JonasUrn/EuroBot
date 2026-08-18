@@ -38,6 +38,11 @@ class AuditAction(StrEnum):
     # Records that the route was used; the export or erasure it leads to is
     # audited separately by the endpoint that actually does the work.
     RIGHTS_COMMAND = "rights.command"
+    # A caller passed a role check but asked for a resource belonging to another
+    # tenant, and was refused. Always a FAILURE record: it describes an attempt,
+    # never an access. This is the only audit action that should never appear in
+    # normal operation, which is why Task E1 escalates a single occurrence.
+    ACCESS_CROSS_TENANT_DENIED = "access.cross_tenant_denied"
 
 
 class AuditResourceType(StrEnum):

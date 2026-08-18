@@ -6,6 +6,7 @@ from pymongo.errors import OperationFailure
 from app.api.audit.repository import AUDIT_COLLECTION_NAME
 from app.api.infrastructure.database import AuditDatabase, Database
 from app.api.pii.repository import PII_TOKEN_MAP_COLLECTION_NAME
+from app.api.security.repository import SECURITY_INCIDENT_COLLECTION_NAME
 from app.config import config
 
 logger = logging.getLogger(__name__)
@@ -132,15 +133,38 @@ async def ensure_pii_vault_indexes(db: AsyncIOMotorDatabase) -> None:
     )
 
 
+async def ensure_security_indexes(db: AsyncIOMotorDatabase) -> None:
+    """
+    Indexes for Task E1's incident records.
+
+    Like the audit log, deliberately no TTL: an incident record is the evidence
+    that Art. 33 was handled, so it has to outlive the data it describes. Note
+    the absence of `security_incidents` from `_retention_seconds()` above -- that
+    omission is the decision, not an oversight.
+    """
+    collection = db[SECURITY_INCIDENT_COLLECTION_NAME]
+    # Serves the open-incident lookup on every detector trip, which is the only
+    # query on the hot path.
+    await collection.create_index(
+        [("signal", 1), ("actor_id", 1), ("status", 1)], name="security_open_incident"
+    )
+    await collection.create_index([("detected_at", -1)], name="security_detected_at")
+    await collection.create_index(
+        [("enterprise_id", 1), ("detected_at", -1)], name="security_enterprise_time"
+    )
+
+
 async def ensure_indexes() -> None:
     """
     Called once at startup. Creates every retention TTL index, the PII vault
-    uniqueness indexes and the audit-log indexes. Safe to run repeatedly.
+    uniqueness indexes, the audit-log indexes and the security-incident indexes.
+    Safe to run repeatedly.
     """
     db = Database.get_db()
     for collection_name, expire_after_seconds in _retention_seconds().items():
         await _ensure_ttl_index(db, collection_name, expire_after_seconds)
 
     await ensure_pii_vault_indexes(db)
+    await ensure_security_indexes(db)
     await ensure_audit_indexes(AuditDatabase.get_db())
-    logger.info("Retention, PII vault and audit indexes ensured")
+    logger.info("Retention, PII vault, security incident and audit indexes ensured")

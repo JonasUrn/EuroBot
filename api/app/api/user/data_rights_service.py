@@ -178,7 +178,12 @@ class DataRightsService:
                             role=message.get("role", ""),
                             content=content,
                             created_at=message["created_at"],
-                            ai_generated=message.get("role") in _AI_ROLES,
+                            # Task F3 stores the marker on the message itself.
+                            # The role derivation stays as the fallback so
+                            # transcripts written before F3 still export marked.
+                            ai_generated=message.get(
+                                "ai_generated", message.get("role") in _AI_ROLES
+                            ),
                         )
                         for message, content in zip(messages, contents, strict=True)
                     ],

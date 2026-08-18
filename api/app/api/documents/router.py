@@ -10,7 +10,11 @@ from app.api.audit.models import (
 from app.api.audit.service import AuditService
 
 # temporary using employee role, change to admin later
-from app.api.auth.dependencies import require_authenticated, require_employee
+from app.api.auth.dependencies import (
+    require_authenticated,
+    require_employee,
+    verify_enterprise_access,
+)
 from app.api.conversation.conversation_service import ConversationService
 from app.api.documents.models import (
     DocumentExcerptResponse,
@@ -112,6 +116,17 @@ async def _authorize_document_access(
         )
         return document
 
+    # Everything above has been exhausted, so the document belongs to another
+    # tenant and no conversation justifies reaching it. Routed through the shared
+    # helper rather than a bare 403 so the attempt is audited like every other
+    # cross-tenant refusal.
+    await verify_enterprise_access(
+        resource_enterprise_id=document.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.DOCUMENT,
+        resource_id=document_id,
+    )
     raise HTTPException(status_code=403, detail="Insufficient permissions")
 
 
@@ -172,8 +187,13 @@ async def get_document(
     document = await service.get_by_id(document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    if document.enterprise_id != current_user.enterprise_id:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    await verify_enterprise_access(
+        resource_enterprise_id=document.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.DOCUMENT,
+        resource_id=document_id,
+    )
     await _audit_document_read(audit, document_id, document.enterprise_id, current_user)
     return document
 
@@ -237,12 +257,18 @@ async def delete_document(
     document_id: str,
     service: Annotated[DocumentService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
+    audit: Annotated[AuditService, Depends()],
 ) -> None:
     document = await service.get_by_id(document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    if document.enterprise_id != current_user.enterprise_id:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    await verify_enterprise_access(
+        resource_enterprise_id=document.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.DOCUMENT,
+        resource_id=document_id,
+    )
     deleted = await service.delete(document_id, actor_id=current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -254,14 +280,20 @@ async def update_document(
     file: Annotated[UploadFile, File()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
     service: Annotated[DocumentService, Depends()],
+    audit: Annotated[AuditService, Depends()],
     enterprise_level: bool = True,
     project: str = "test project",
 ) -> DocumentUploadResponse:
     existing = await service.get_by_id(document_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Document not found")
-    if existing.enterprise_id != current_user.enterprise_id:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    await verify_enterprise_access(
+        resource_enterprise_id=existing.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.DOCUMENT,
+        resource_id=document_id,
+    )
     updated = await service.update(
         document_id=document_id,
         file=file,
