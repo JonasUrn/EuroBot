@@ -21,7 +21,6 @@ from app.api.conversation.chat_message_models import (
 from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.conversation.conversation_models import ConversationStatus
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsResponse,
     PlanType,
 )
@@ -67,7 +66,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         service = ChatMessageService(
@@ -81,7 +80,7 @@ class TestChatMessageService:
 
         result = await service._response_language_for("ent_1", "What did I ask before?")
 
-        assert_that(result, equal_to("lithuanian"))
+        assert_that(result, equal_to("lt"))
 
     @pytest.mark.asyncio
     async def test_given_explicit_english_request_when_resolving_response_language_then_uses_english(
@@ -93,7 +92,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         service = ChatMessageService(
@@ -109,7 +108,99 @@ class TestChatMessageService:
             "ent_1", "Please answer in English."
         )
 
-        assert_that(result, equal_to("english"))
+        assert_that(result, equal_to("en"))
+
+    @pytest.mark.asyncio
+    async def test_given_conversation_language_when_resolving_then_outranks_org_default(
+        self,
+    ):
+        mock_org_settings_service = MagicMock()
+        mock_org_settings_service.get_by_enterprise_id = AsyncMock(
+            return_value=OrgSettingsResponse(
+                id="settings_1",
+                enterprise_id="ent_1",
+                title="Test Org",
+                default_language="en",
+                enabled_languages=["en", "lt"],
+            )
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "What are your hours?", conversation={"language": "lt"}
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_conversation_language_then_outranks_in_message_detection(
+        self,
+    ):
+        """A visitor who picked Lithuanian should not be flipped back to
+        English because they pasted an English error message."""
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1",
+            "Please answer in English.",
+            conversation={"language": "lt"},
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_legacy_conversation_language_then_normalized(self):
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "hello", conversation={"language": "lithuanian"}
+        )
+
+        assert_that(result, equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_settings_unavailable_then_falls_back_to_text_detection(self):
+        """Last resort in the resolution order, reached only when the org
+        settings cannot be loaded at all."""
+        mock_org_settings_service = MagicMock()
+        mock_org_settings_service.get_by_enterprise_id = AsyncMock(
+            side_effect=RuntimeError("settings unavailable")
+        )
+        service = ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            mock_org_settings_service,
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+        result = await service._response_language_for(
+            "ent_1", "Sveiki, ar galite padėti?"
+        )
+
+        assert_that(result, equal_to("lt"))
 
     def test_given_lithuanian_handoff_message_then_uses_customer_service_specialist_role(
         self,
@@ -123,7 +214,7 @@ class TestChatMessageService:
             mock_audit_service(),
         )
 
-        result = service._handoff_message_for("lithuanian")
+        result = service._handoff_message_for("lt")
 
         assert_that(result, contains_string("klientų aptarnavimo specialistu"))
         assert_that("pagalbos specialist" in result, is_(False))
@@ -326,7 +417,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         mock_org_settings_service.add_usage_cost = AsyncMock()
@@ -481,7 +572,7 @@ class TestChatMessageService:
                 id="settings_1",
                 enterprise_id="ent_1",
                 title="Test Org",
-                default_language=DefaultLanguage.LITHUANIAN,
+                default_language="lt",
             )
         )
         mock_org_settings_service.add_usage_cost = AsyncMock()
@@ -554,7 +645,7 @@ class TestChatMessageService:
 
         mock_message_repo.get_recent_for_context.assert_awaited_once_with("conv_1")
         assert_that(captured_history, equal_to(recent_history))
-        assert_that(captured_response_language, equal_to("lithuanian"))
+        assert_that(captured_response_language, equal_to("lt"))
         assert_that(events, has_length(2))
         # The conversation's tenant must reach both the chain construction and
         # the retrieval call - it is what scopes the vector search.

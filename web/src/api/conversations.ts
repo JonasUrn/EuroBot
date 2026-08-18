@@ -59,4 +59,15 @@ export const conversationsApi = {
 
   open: (id: string) =>
     apiClient<Conversation>(`/conversations/${id}/open`, { method: 'POST' }),
+
+  /**
+   * Change the assistant's reply language for this conversation. Owner-only
+   * server-side, and rejected with 400 if the code is not one the org has
+   * enabled.
+   */
+  setLanguage: (id: string, language: string) =>
+    apiClient<Conversation>(`/conversations/${id}/language`, {
+      method: 'PATCH',
+      body: JSON.stringify({ language }),
+    }),
 };

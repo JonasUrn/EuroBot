@@ -26,6 +26,7 @@ from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.conversation.conversation_models import (
     AssignToRequest,
     ConversationCreate,
+    ConversationLanguageRequest,
     ConversationListResponse,
     ConversationMode,
     ConversationResponse,
@@ -334,6 +335,27 @@ async def open_conversation(
     current_user: Annotated[UserResponse, Depends(require_user_or_anonymous)],
 ) -> ConversationResponse:
     return await service.open(conversation_id, user_id=current_user.id)
+
+
+@router.patch("/{conversation_id}/language", response_model=ConversationResponse)
+async def set_conversation_language(
+    conversation_id: str,
+    request: ConversationLanguageRequest,
+    service: Annotated[ConversationService, Depends()],
+    current_user: Annotated[UserResponse, Depends(require_user_or_anonymous)],
+) -> ConversationResponse:
+    """
+    Set the assistant's reply language for this conversation.
+
+    `require_user_or_anonymous` matches `/open`: an anonymous widget visitor
+    owns their conversation just as much as a logged-in customer does, and the
+    service enforces that they own this one.
+    """
+    return await service.set_language(
+        conversation_id,
+        user_id=current_user.id,
+        language=request.language,
+    )
 
 
 @router.post("/{conversation_id}/assign", response_model=ConversationResponse)

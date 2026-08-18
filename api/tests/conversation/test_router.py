@@ -475,6 +475,167 @@ class TestChatMessageRouter:
         assert_that(response.status_code, equal_to(404))
 
 
+class TestConversationLanguage:
+    """`PATCH /conversations/{id}/language` -- the visitor's picker.
+
+    The value is stored on the conversation rather than in the browser so the
+    choice survives a reload, means "from this point on" without extra
+    plumbing, and reaches the assigned employee through the object the inbox
+    already renders.
+    """
+
+    @pytest.mark.asyncio
+    async def test_given_new_conversation_then_language_seeded_from_org_default(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "lt", "enabled_languages": ["en", "lt"]}},
+        )
+
+        response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+
+        assert_that(response.status_code, equal_to(201))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_enabled_language_when_patching_then_returns_200_with_language(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_legacy_language_value_when_patching_then_normalized(
+        self, user_client, test_db
+    ):
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language",
+            json={"language": "lithuanian"},
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        assert_that(response.json()["language"], equal_to("lt"))
+
+    @pytest.mark.asyncio
+    async def test_given_language_not_enabled_for_org_when_patching_then_returns_400(
+        self, user_client, test_db
+    ):
+        """Registry membership is not enough. A visitor must not be able to
+        select a language the organisation has not turned on -- in AI-only mode
+        that is also the language with no fallback message written for it."""
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+
+        assert_that(response.status_code, equal_to(400))
+
+    @pytest.mark.asyncio
+    async def test_given_unregistered_language_when_patching_then_returns_422(
+        self, user_client
+    ):
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+
+        response = await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "pl"}
+        )
+
+        assert_that(response.status_code, equal_to(422))
+
+    @pytest.mark.asyncio
+    async def test_given_other_users_conversation_when_patching_then_returns_403(
+        self, user_client, make_authenticated_client
+    ):
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+        other_user = await make_authenticated_client(UserRole.USER)
+
+        response = await other_user.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "en"}
+        )
+
+        assert_that(response.status_code, equal_to(403))
+
+    @pytest.mark.asyncio
+    async def test_given_nonexistent_conversation_when_patching_then_returns_404(
+        self, user_client
+    ):
+        response = await user_client.patch(
+            "/conversations/507f1f77bcf86cd799439011/language",
+            json={"language": "en"},
+        )
+
+        assert_that(response.status_code, equal_to(404))
+
+    @pytest.mark.asyncio
+    async def test_given_employee_listing_org_conversations_then_sees_language(
+        self, user_client, employee_client, test_db
+    ):
+        """The employee gets the visitor's choice with no extra call, which is
+        the whole reason the field lives on the conversation."""
+        await test_db["enterprise_settings"].update_one(
+            {"enterprise_id": user_client.enterprise_id},
+            {"$set": {"default_language": "en", "enabled_languages": ["en", "lt"]}},
+        )
+        create_response = await user_client.post(
+            "/conversations", json={"enterprise_id": user_client.enterprise_id}
+        )
+        conversation_id = create_response.json()["id"]
+        await user_client.patch(
+            f"/conversations/{conversation_id}/language", json={"language": "lt"}
+        )
+        await user_client.post(f"/conversations/{conversation_id}/open")
+
+        response = await employee_client.get(
+            "/conversations/organization",
+            params={"scope": "mine_or_unassigned"},
+        )
+
+        assert_that(response.status_code, equal_to(200))
+        row = next(
+            c for c in response.json()["conversations"] if c["id"] == conversation_id
+        )
+        assert_that(row["language"], equal_to("lt"))
+
+
 class TestConversationOpen:
     @pytest.mark.asyncio
     async def test_given_bot_conversation_when_user_opens_then_returns_200(

@@ -1,27 +1,58 @@
 import re
 from enum import StrEnum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.api.infrastructure.languages import (
+    DEFAULT_LANGUAGE_CODE,
+    normalize_language,
+    supported_language_codes,
+)
 
 _HTTPS_ORIGIN_RE = re.compile(
     r"^https://[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?(:[0-9]{1,5})?$"
 )
 
 
+MAX_ENABLED_LANGUAGES = 10
+
+
 class PlanType(StrEnum):
     TRIAL = "trial"
 
 
-class DefaultLanguage(StrEnum):
-    ENGLISH = "english"
-    LITHUANIAN = "lithuanian"
+def _validate_language_code(value: str) -> str:
+    """A single registry-validated BCP-47 code.
+
+    Legacy `"english"` / `"lithuanian"` documents are normalised rather than
+    rejected -- this validator runs on the read path too, and there is no
+    migration script (see `infrastructure/languages.py`).
+    """
+    candidate = normalize_language(value, fallback="")
+    if not candidate:
+        raise ValueError(
+            f"Unsupported language '{value}'. "
+            f"Supported: {', '.join(supported_language_codes())}"
+        )
+    return candidate
+
+
+def _validate_enabled_languages(value: list[str]) -> list[str]:
+    if not value:
+        raise ValueError("At least one language must be enabled")
+    if len(value) > MAX_ENABLED_LANGUAGES:
+        raise ValueError(f"At most {MAX_ENABLED_LANGUAGES} languages can be enabled")
+    normalized = [_validate_language_code(code) for code in value]
+    # Order-preserving dedupe: the picker renders in this order.
+    return list(dict.fromkeys(normalized))
 
 
 class OrgSettingsResponse(BaseModel):
     id: str
     enterprise_id: str
     title: str
-    default_language: DefaultLanguage = DefaultLanguage.ENGLISH
+    default_language: str = DEFAULT_LANGUAGE_CODE
+    enabled_languages: list[str] = [DEFAULT_LANGUAGE_CODE]
     plan_type: PlanType = PlanType.TRIAL
     usage_embedding_cost: float = 0
     usage_reply_cost: float = 0
@@ -60,16 +91,50 @@ class OrgSettingsPublicResponse(BaseModel):
     enterprise_id: str
     title: str
     logo: str | None = None
-    default_language: DefaultLanguage = DefaultLanguage.ENGLISH
+    # Both language fields are public because the widget bootstraps from this
+    # call alone: it needs the default to seed a conversation and the enabled
+    # list to decide whether to render a picker at all (D12 -- no picker for a
+    # single-language install).
+    default_language: str = DEFAULT_LANGUAGE_CODE
+    enabled_languages: list[str] = [DEFAULT_LANGUAGE_CODE]
 
 
 class OrgSettingsPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
     logo: str | None = None
-    default_language: DefaultLanguage | None = None
+    default_language: str | None = None
+    enabled_languages: list[str] | None = None
     allow_anonymous_reference_docs: bool | None = None
     allow_logged_in_reference_docs: bool | None = None
     allow_reference_highlights: bool | None = None
+
+    @field_validator("default_language")
+    @classmethod
+    def validate_default_language(cls, v: str | None) -> str | None:
+        return None if v is None else _validate_language_code(v)
+
+    @field_validator("enabled_languages")
+    @classmethod
+    def validate_enabled_languages(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else _validate_enabled_languages(v)
+
+    @model_validator(mode="after")
+    def validate_default_is_enabled(self) -> "OrgSettingsPatch":
+        """
+        Reject a default that is not in the list being set alongside it.
+
+        Only checkable here when both arrive in the same patch; a patch that
+        sets one and not the other is resolved against the stored document in
+        `OrgSettingsService.update_settings`, which is where the full invariant
+        lives.
+        """
+        if (
+            self.default_language is not None
+            and self.enabled_languages is not None
+            and self.default_language not in self.enabled_languages
+        ):
+            raise ValueError("default_language must be one of enabled_languages")
+        return self
 
 
 class WidgetOriginsRequest(BaseModel):

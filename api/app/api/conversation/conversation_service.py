@@ -26,9 +26,12 @@ from app.api.conversation.enterprise_events_manager import (
     manager as enterprise_events_manager,
 )
 from app.api.conversation.websocket_manager import manager
-from app.api.enterprise_settings.models import DefaultLanguage
 from app.api.enterprise_settings.service import OrgSettingsService
-from app.api.infrastructure.langchain.config import LangChainConfig
+from app.api.infrastructure.languages import (
+    DEFAULT_LANGUAGE_CODE,
+    normalize_language,
+    strings_for,
+)
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
 from app.api.pii.repository import PiiVaultRepository
@@ -70,10 +73,15 @@ class ConversationService:
     ) -> ConversationResponse:
         now = datetime.now(UTC)
         user = await self.user_service.get_by_id(user_id)
+        # Seeded from the org default, then owned by the conversation. A new
+        # conversation always resets to the default -- there is deliberately no
+        # cross-conversation memory of a previous choice.
+        language = await self._default_language_for(enterprise_id)
         conversation_dict = {
             "user_id": user_id,
             "enterprise_id": enterprise_id,
             "mode": mode.value,
+            "language": language,
             "creator_email": user.email if user else None,
             "title": None,
             "status": ConversationStatus.BOT.value,
@@ -84,7 +92,7 @@ class ConversationService:
         result = await self.repository.create(conversation_dict)
 
         if mode == ConversationMode.CUSTOMER:
-            greeting = await self._get_initial_greeting(enterprise_id)
+            greeting = random.choice(strings_for(language).greetings)
             try:
                 await self.message_repository.create(
                     {
@@ -116,22 +124,65 @@ class ConversationService:
         )
         return conversation_response
 
-    async def _get_initial_greeting(self, enterprise_id: str) -> str:
-        language = DefaultLanguage.ENGLISH
+    async def _default_language_for(self, enterprise_id: str) -> str:
         try:
             settings = await self.org_settings_service.get_by_enterprise_id(
                 enterprise_id
             )
-            language = settings.default_language
+            return normalize_language(settings.default_language)
         except Exception as e:
-            logger.warning(
-                "Failed to load default language for greeting: %s", type(e).__name__
+            logger.warning("Failed to load default language: %s", type(e).__name__)
+            return DEFAULT_LANGUAGE_CODE
+
+    async def set_language(
+        self, conversation_id: str, user_id: str, language: str
+    ) -> ConversationResponse:
+        """
+        Change the reply language of one conversation.
+
+        Ownership check matches `open()`: only the person whose conversation it
+        is may change it. The code is checked against the org's *enabled* list,
+        not just the registry -- a visitor must not be able to select a
+        language the organisation has not turned on and has therefore not
+        written fallback copy for.
+        """
+        conversation = await self.repository.get_by_id(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation["user_id"] != user_id:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+        settings = await self.org_settings_service.get_by_enterprise_id(
+            conversation["enterprise_id"]
+        )
+        normalized = normalize_language(language)
+        if normalized not in settings.enabled_languages:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Language '{normalized}' is not enabled for this organization"
+                ),
             )
 
-        messages = LangChainConfig.GREETING_MESSAGES_BY_LANGUAGE.get(
-            language.value, LangChainConfig.GREETING_MESSAGES
+        result = await self.repository.update(
+            conversation_id,
+            {"language": normalized, "updated_at": datetime.now(UTC)},
         )
-        return random.choice(messages)
+        if not result:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+        conversation_response = self._to_response(result)
+        # The employee reads the language off the conversation object, so the
+        # inbox has to hear about the change the same way it hears about a
+        # status change.
+        await enterprise_events_manager.broadcast(
+            {
+                "type": "conversation_upsert",
+                "conversation": conversation_response.model_dump(mode="json"),
+            },
+            conversation_response.enterprise_id,
+        )
+        return conversation_response
 
     async def get_by_id(self, conversation_id: str) -> ConversationResponse | None:
         result = await self.repository.get_by_id(conversation_id)
@@ -367,10 +418,12 @@ class ConversationService:
         if not result:
             raise HTTPException(status_code=404, detail="Conversation not found")
 
-        system_message_content = (
-            "This specialist is no longer available. "
-            "Please wait for another specialist to assist you."
-        )
+        # Localised off the conversation. This string was hardcoded English
+        # before the registry existed, so a Lithuanian visitor read it in
+        # English at the one moment the conversation was already going wrong.
+        system_message_content = strings_for(
+            conversation.get("language")
+        ).specialist_unavailable
         system_message = None
         try:
             system_message = await self.message_repository.create(
@@ -469,6 +522,7 @@ class ConversationService:
             user_id=data["user_id"],
             enterprise_id=data["enterprise_id"],
             mode=ConversationMode(data.get("mode", ConversationMode.CUSTOMER.value)),
+            language=normalize_language(data.get("language")),
             creator_email=data.get("creator_email"),
             title=data.get("title"),
             status=ConversationStatus(data["status"]),

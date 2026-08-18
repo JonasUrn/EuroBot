@@ -9,13 +9,24 @@ import {
   removeStored,
   resumeKey,
 } from './widgetTokenStorage';
+import { intlLocaleFor, normalizeLanguage } from '@/lib';
 import type { Conversation } from '@/types';
 
-type WidgetLanguage = 'english' | 'lithuanian';
+/**
+ * BCP-47 codes, matching the backend registry
+ * (`api/app/api/infrastructure/languages.py`). These used to be the long
+ * English words, which were simultaneously the stored value, the catalog key
+ * and the input to a hand-written `Intl` ternary.
+ *
+ * The widget's own chrome is only translated into these two; a visitor whose
+ * bot replies are in a third registered language reads English labels. That is
+ * a recorded product decision (D9), not an oversight.
+ */
+type WidgetLanguage = 'en' | 'lt';
 type WidgetView = 'messages' | 'chat';
 
 const copy = {
-  english: {
+  en: {
     assistant: 'AI Assistant',
     disclosure: "You're chatting with an AI assistant",
     human: 'Talk to a human',
@@ -53,7 +64,7 @@ const copy = {
     deleteConfirm: 'Yes, delete everything',
     deleteDone: 'Your data has been deleted.',
   },
-  lithuanian: {
+  lt: {
     assistant: 'DI asistentas',
     disclosure: 'Jūs bendraujate su dirbtinio intelekto (DI) asistentu',
     human: 'Kalbėtis su žmogumi',
@@ -115,7 +126,7 @@ function privacyPolicyUrl(): string {
 function formatRelativeTime(date: string, language: WidgetLanguage): string {
   const elapsed = Math.max(0, Date.now() - new Date(date).getTime());
   const minutes = Math.floor(elapsed / 60000);
-  const locale = language === 'lithuanian' ? 'lt' : 'en';
+  const locale = intlLocaleFor(language);
   const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   if (minutes < 60) return formatter.format(-Math.max(1, minutes), 'minute');
   const hours = Math.floor(minutes / 60);
@@ -153,7 +164,7 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<WidgetView>('messages');
   const [orgName, setOrgName] = useState('EuroBot');
-  const [language, setLanguage] = useState<WidgetLanguage>('english');
+  const [language, setLanguage] = useState<WidgetLanguage>('en');
   const [confirmHandoff, setConfirmHandoff] = useState(false);
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [rememberBusy, setRememberBusy] = useState(false);
@@ -182,7 +193,11 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
         const match = orgs.find((org) => org.enterprise_id === enterpriseId);
         if (!cancelled && match) {
           setOrgName(match.title);
-          setLanguage(match.default_language ?? 'english');
+          // Normalised because the server may still be holding a legacy
+          // `"lithuanian"` document, and because the widget only has copy for
+          // the two languages in `copy` above.
+          const code = normalizeLanguage(match.default_language);
+          setLanguage(code in copy ? (code as WidgetLanguage) : 'en');
         }
       })
       .catch(() => {});

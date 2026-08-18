@@ -18,6 +18,7 @@ import {
   Input,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { languageAdminLabel } from '@/lib';
 import { useAuth } from '@/context';
 import { conversationsApi } from '@/api/conversations';
 import { messagesApi } from '@/api/messages';
@@ -100,6 +101,23 @@ function FilterChip({
       )}
       {label}
     </button>
+  );
+}
+
+/**
+ * The reply language the visitor chose, read straight off the conversation.
+ *
+ * Rendered for every conversation rather than only non-default ones: an agent
+ * scanning the inbox should not have to know what the org default is to work
+ * out which language a ticket is in.
+ */
+function LanguageBadge({ language }: { language: string }) {
+  if (!language) return null;
+  return (
+    <span className="inline-flex w-fit items-center rounded-md bg-[var(--bg-sunken)] px-1.5 py-0.5 text-[10.5px] font-semibold tracking-wide text-[var(--fg-subtle)] uppercase">
+      {language}
+      <span className="sr-only"> — {languageAdminLabel(language)}</span>
+    </span>
   );
 }
 
@@ -433,6 +451,10 @@ export function OrgConversationsView() {
                       </p>
                       <StatusPill status={conv.status} size="sm" />
                     </div>
+                    {/* The visitor's chosen reply language. The agent writes
+                        their own replies -- nothing auto-translates staff
+                        messages -- so they need to see it before typing. */}
+                    <LanguageBadge language={conv.language} />
                     <p className="truncate font-mono text-[11px] text-[var(--fg-faint)]">
                       {conv.creator_email ?? 'anonymous visitor'}
                     </p>
@@ -515,6 +537,7 @@ export function OrgConversationsView() {
                       {selectedConversation.title ?? 'Untitled conversation'}
                     </h2>
                     <StatusPill status={selectedConversation.status} />
+                    <LanguageBadge language={selectedConversation.language} />
                   </div>
                   <p className="mt-1 truncate font-mono text-[11px] text-[var(--fg-faint)]">
                     {selectedConversation.creator_email ?? 'anonymous visitor'}

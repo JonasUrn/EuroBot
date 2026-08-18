@@ -8,7 +8,6 @@ from hamcrest import assert_that, contains_string, empty, equal_to, is_, is_not
 from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.conversation.conversation_service import ConversationService
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsResponse,
     PlanType,
 )
@@ -50,7 +49,7 @@ def _make_org_settings_service() -> MagicMock:
             id="settings_1",
             enterprise_id="ent_1",
             title="Test Org",
-            default_language=DefaultLanguage.ENGLISH,
+            default_language="en",
         )
     )
     service.get_usage_summary = AsyncMock(

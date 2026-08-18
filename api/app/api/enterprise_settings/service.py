@@ -5,7 +5,6 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsPatch,
     OrgSettingsPublicResponse,
     OrgSettingsResponse,
@@ -17,6 +16,10 @@ from app.api.enterprise_settings.repository import OrgSettingsRepository
 from app.api.infrastructure.cost_calculator import (
     TRIAL_EMBEDDING_LIMIT_USD,
     TRIAL_REPLY_LIMIT_USD,
+)
+from app.api.infrastructure.languages import (
+    DEFAULT_LANGUAGE_CODE,
+    normalize_language,
 )
 from app.api.user.models import UserRole
 from app.config import config
@@ -38,9 +41,8 @@ class OrgSettingsService:
                 enterprise_id=r["enterprise_id"],
                 title=r["title"],
                 logo=r.get("logo"),
-                default_language=DefaultLanguage(
-                    r.get("default_language", DefaultLanguage.ENGLISH.value)
-                ),
+                default_language=_read_default_language(r),
+                enabled_languages=_read_enabled_languages(r),
             )
             for r in results
         ]
@@ -61,7 +63,8 @@ class OrgSettingsService:
         doc = {
             "enterprise_id": enterprise_id,
             "title": title,
-            "default_language": DefaultLanguage.ENGLISH.value,
+            "default_language": DEFAULT_LANGUAGE_CODE,
+            "enabled_languages": [DEFAULT_LANGUAGE_CODE],
             "logo": None,
             "allow_anonymous_reference_docs": False,
             "allow_logged_in_reference_docs": False,
@@ -96,7 +99,9 @@ class OrgSettingsService:
         if patch.title is not None:
             update_doc["title"] = patch.title
         if patch.default_language is not None:
-            update_doc["default_language"] = patch.default_language.value
+            update_doc["default_language"] = patch.default_language
+        if patch.enabled_languages is not None:
+            update_doc["enabled_languages"] = patch.enabled_languages
         if patch.logo is not None:
             update_doc["logo"] = patch.logo
         if patch.allow_anonymous_reference_docs is not None:
@@ -132,6 +137,27 @@ class OrgSettingsService:
             and not resulting_logged_in_access
         ):
             update_doc["allow_reference_highlights"] = False
+
+        # The full default-in-enabled invariant, resolved against what the
+        # document will actually hold after this patch. `OrgSettingsPatch`
+        # can only check the case where both fields arrive together; narrowing
+        # `enabled_languages` on its own is the case that would otherwise
+        # strand the stored default outside the list.
+        if "default_language" in update_doc or "enabled_languages" in update_doc:
+            resulting_enabled = update_doc.get(
+                "enabled_languages", _read_enabled_languages(existing)
+            )
+            resulting_default = update_doc.get(
+                "default_language", _read_default_language(existing)
+            )
+            if resulting_default not in resulting_enabled:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Default language '{resulting_default}' is not in the "
+                        f"enabled languages {resulting_enabled}"
+                    ),
+                )
 
         if not update_doc:
             raise HTTPException(
@@ -280,9 +306,8 @@ class OrgSettingsService:
             id=data["id"],
             enterprise_id=data["enterprise_id"],
             title=data["title"],
-            default_language=DefaultLanguage(
-                data.get("default_language", DefaultLanguage.ENGLISH.value)
-            ),
+            default_language=_read_default_language(data),
+            enabled_languages=_read_enabled_languages(data),
             plan_type=self._plan_type(data),
             usage_embedding_cost=float(data.get("usage_embedding_cost", 0.0)),
             usage_reply_cost=float(data.get("usage_reply_cost", 0.0)),
@@ -305,6 +330,32 @@ class OrgSettingsService:
                 )
             ),
         )
+
+
+def _read_default_language(data: dict) -> str:
+    """Read-time normalisation, the repo's established substitute for a
+    migration: a document written as `"english"` reads back as `"en"`."""
+    return normalize_language(data.get("default_language"))
+
+
+def _read_enabled_languages(data: dict) -> list[str]:
+    """
+    Enabled languages, defaulting to the org's own default rather than to
+    English.
+
+    An org created before this field existed has exactly one working language --
+    whatever `default_language` says -- so defaulting to `["en"]` would claim a
+    Lithuanian-only install supports English, and defaulting to the full
+    registry would enable languages nobody configured.
+    """
+    default = _read_default_language(data)
+    stored = data.get("enabled_languages")
+    if not stored:
+        return [default]
+    codes = list(dict.fromkeys(normalize_language(code) for code in stored))
+    if default not in codes:
+        codes.insert(0, default)
+    return codes
 
 
 def _serialize_dt(value) -> str | None:

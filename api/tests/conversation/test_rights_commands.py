@@ -7,7 +7,6 @@ from app.api.audit.models import AuditAction
 from app.api.conversation.chat_message_models import AnswerType
 from app.api.conversation.chat_message_service import ChatMessageService
 from app.api.enterprise_settings.models import (
-    DefaultLanguage,
     OrgSettingsResponse,
 )
 from app.api.user.models import UserRole
@@ -15,7 +14,7 @@ from tests.audit.steps import mock_audit_service
 from tests.pii.steps import VALID_EMAILS, mock_pii_service
 
 
-def _make_service(language: DefaultLanguage = DefaultLanguage.ENGLISH):
+def _make_service(language: str = "en"):
     message_repo = MagicMock()
     message_repo.create = AsyncMock(side_effect=lambda message: message)
     message_repo.count_by_conversation = AsyncMock(return_value=1)
@@ -197,7 +196,7 @@ class TestCommandAuditing:
 class TestLocalisedCommandCopy:
     @pytest.mark.asyncio
     async def test_given_lithuanian_org_when_command_used_then_copy_is_lithuanian(self):
-        service, _ = _make_service(DefaultLanguage.LITHUANIAN)
+        service, _ = _make_service("lt")
 
         events = await _stream(service, "/deletemydata")
 

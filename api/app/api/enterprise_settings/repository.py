@@ -23,7 +23,23 @@ class OrgSettingsRepository(BaseRepository):
         return await self.get_by_enterprise_id(enterprise_id)
 
     async def get_all(self) -> list[dict]:
-        cursor = self.collection.find({}, {"enterprise_id": 1, "title": 1, "logo": 1})
+        # `default_language` and `enabled_languages` are in the projection
+        # because the widget bootstraps its entire language behaviour from this
+        # one call. Without them `list_all()` fell back to English for every
+        # org, so the widget rendered English chrome around a Lithuanian bot --
+        # the server-side reply language worked because
+        # `chat_message_service` and `conversation_service` read the full
+        # document instead of this projection.
+        cursor = self.collection.find(
+            {},
+            {
+                "enterprise_id": 1,
+                "title": 1,
+                "logo": 1,
+                "default_language": 1,
+                "enabled_languages": 1,
+            },
+        )
         results = []
         async for doc in cursor:
             doc["id"] = str(doc.pop("_id"))

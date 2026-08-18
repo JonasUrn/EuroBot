@@ -43,6 +43,7 @@ from app.api.infrastructure.language import (
     detect_explicit_language_request,
     detect_supported_language,
 )
+from app.api.infrastructure.languages import normalize_language, strings_for
 from app.api.notifications.models import NotificationType
 from app.api.notifications.service import NotificationService
 from app.api.pii.masker import unmask
@@ -53,18 +54,6 @@ from app.config import config
 
 logger = logging.getLogger(__name__)
 
-HANDOFF_MESSAGE = (
-    "I can connect you with a support specialist. "
-    "Please choose to continue with live support."
-)
-HANDOFF_MESSAGES_BY_LANGUAGE = {
-    "english": HANDOFF_MESSAGE,
-    "lithuanian": (
-        "Galiu sujungti jus su klientų aptarnavimo specialistu. "
-        "Pasirinkite tęsti su klientų aptarnavimo specialistu."
-    ),
-}
-
 # GDPR rights commands (Task D3). Slash-prefixed so they cannot collide with a
 # genuine question, and matched on the whole message so "what does /mydata do?"
 # is answered by the assistant rather than silently triggering an export offer.
@@ -73,22 +62,22 @@ COMMAND_MY_DATA = "/mydata"
 COMMAND_DELETE_MY_DATA = "/deletemydata"
 
 DATA_EXPORT_MESSAGES_BY_LANGUAGE = {
-    "english": (
+    "en": (
         "You can download everything stored about you in this chat as a "
         "machine-readable file."
     ),
-    "lithuanian": (
+    "lt": (
         "Galite atsisiųsti visus apie jus šiame pokalbyje saugomus duomenis "
         "kompiuterio skaitomu formatu."
     ),
 }
 
 DATA_ERASURE_MESSAGES_BY_LANGUAGE = {
-    "english": (
+    "en": (
         "This permanently deletes your messages, conversations and stored "
         "details. It cannot be undone. Please confirm to continue."
     ),
-    "lithuanian": (
+    "lt": (
         "Tai visam laikui ištrins jūsų žinutes, pokalbius ir saugomus "
         "duomenis. Šio veiksmo atšaukti negalima. Patvirtinkite, jei norite "
         "tęsti."
@@ -345,11 +334,11 @@ class ChatMessageService:
         if should_generate_title:
             await self._generate_and_set_title(conversation_id, masked_message)
 
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
         response_language = await self._response_language_for(
-            enterprise_id, masked_message
+            enterprise_id, masked_message, conversation=conversation
         )
 
-        conversation = await self.conversation_repository.get_by_id(conversation_id)
         if conversation and conversation.get("status") in (
             ConversationStatus.OPEN.value,
             ConversationStatus.EMPLOYEE.value,
@@ -670,13 +659,13 @@ class ChatMessageService:
             # was answered -- it just was not answered by the model.
             response_type = AssistantResponseType.NEUTRAL
             content = DATA_EXPORT_MESSAGES_BY_LANGUAGE.get(
-                response_language, DATA_EXPORT_MESSAGES_BY_LANGUAGE["english"]
+                response_language, DATA_EXPORT_MESSAGES_BY_LANGUAGE["en"]
             )
         else:
             answer_type = AnswerType.DATA_ERASURE_OFFER
             response_type = AssistantResponseType.NEUTRAL
             content = DATA_ERASURE_MESSAGES_BY_LANGUAGE.get(
-                response_language, DATA_ERASURE_MESSAGES_BY_LANGUAGE["english"]
+                response_language, DATA_ERASURE_MESSAGES_BY_LANGUAGE["en"]
             )
 
         await self.audit.record_safe(
@@ -726,8 +715,26 @@ class ChatMessageService:
         return any(re.search(pattern, normalized) for pattern in patterns)
 
     async def _response_language_for(
-        self, enterprise_id: str, user_message: str
+        self,
+        enterprise_id: str,
+        user_message: str,
+        conversation: dict | None = None,
     ) -> str:
+        """
+        Resolve the reply language, most specific signal first.
+
+        1. the conversation's own `language`, set by the visitor's picker
+        2. an explicit in-message request ("answer in English") -- this turn only
+        3. the organisation's default
+        4. detection from the message text, reached only when settings fail to
+           load
+
+        The conversation field outranks in-message detection deliberately: a
+        visitor who picked a language should not have it flipped back because
+        they happened to paste an English error message.
+        """
+        if conversation and conversation.get("language"):
+            return normalize_language(conversation["language"])
         requested_language = detect_explicit_language_request(user_message)
         if requested_language:
             return requested_language
@@ -735,12 +742,12 @@ class ChatMessageService:
             settings = await self.org_settings_service.get_by_enterprise_id(
                 enterprise_id
             )
-            return settings.default_language.value
+            return normalize_language(settings.default_language)
         except Exception:
             return detect_supported_language(user_message)
 
     def _handoff_message_for(self, language: str) -> str:
-        return HANDOFF_MESSAGES_BY_LANGUAGE.get(language, HANDOFF_MESSAGE)
+        return strings_for(language).handoff_proposal
 
     async def _save_message(
         self,
