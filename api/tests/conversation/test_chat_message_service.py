@@ -27,7 +27,7 @@ from app.api.enterprise_settings.models import (
 from app.api.user.models import UserRole
 from app.config import config
 from tests.audit.steps import mock_audit_service
-from tests.pii.steps import mock_pii_service
+from tests.pii.steps import VALID_EMAILS, mock_pii_service
 
 
 class TestChatMessageService:
@@ -1256,3 +1256,80 @@ class TestChatMessageService:
         saved_message = mock_message_repo.create.await_args_list[-1].args[0]
         assert_that(saved_message["sources"], has_length(1))
         assert_that("#source?" in saved_message["content"], is_(True))
+
+
+class TestLithuanianHandoffPhrases:
+    """
+    Moved here when `test_rights_commands.py` was deleted with the slash
+    commands. `_is_live_support_request` survives that deletion: a visitor
+    typing "connect me to a person" is expressing intent in ordinary language,
+    and that keeps working whether or not they find the button.
+    """
+
+    @staticmethod
+    def _service() -> ChatMessageService:
+        return ChatMessageService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            mock_pii_service(),
+            mock_audit_service(),
+        )
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "noriu kalbėti su žmogumi",
+            "sujunkite mane su žmogumi",
+            "ar galiu gauti operatoriaus pagalbą",
+            "noriu konsultanto",
+            "klientų aptarnavimas prašau",
+            "reikia gyvo žmogaus",
+        ],
+    )
+    def test_given_lithuanian_request_then_detected_as_handoff(self, message):
+        """
+        Lithuania is the primary market. Before these patterns existed, the
+        human-escape route was only reachable by users who happened to type in
+        English.
+        """
+        assert self._service()._is_live_support_request(message) is True
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "kokia jūsų darbo laiko trukmė",
+            "kiek kainuoja prenumerata",
+            f"mano el. paštas yra {VALID_EMAILS[0]}",
+        ],
+    )
+    def test_given_ordinary_lithuanian_question_then_not_a_handoff(self, message):
+        assert self._service()._is_live_support_request(message) is False
+
+
+class TestSlashCommandsAreOrdinaryMessages:
+    """
+    The commands are gone (epic 03). Typing one must now be an ordinary chat
+    message that reaches the model, not an intercepted directive.
+    """
+
+    @pytest.mark.parametrize(
+        "command", ["/mydata", "/deletemydata", "/human", "  /MyData  "]
+    )
+    def test_given_a_former_command_then_no_interception_hook_exists(self, command):
+        service = TestLithuanianHandoffPhrases._service()
+
+        assert not hasattr(service, "_match_command")
+        assert not hasattr(service, "_handle_command")
+
+    def test_given_answer_type_enum_then_rights_directives_are_gone(self):
+        assert not hasattr(AnswerType, "DATA_EXPORT_OFFER")
+        assert not hasattr(AnswerType, "DATA_ERASURE_OFFER")
+
+    def test_given_audit_action_enum_then_rights_command_member_survives(self):
+        """Deliberately kept: the audit log is append-only and hash-chained, so
+        historical records naming this action must still deserialise."""
+        from app.api.audit.models import AuditAction
+
+        assert AuditAction.RIGHTS_COMMAND.value == "rights.command"

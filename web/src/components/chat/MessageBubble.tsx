@@ -37,15 +37,8 @@ export function MessageBubble({
   // Show thinking indicator when streaming but no content yet
   const showThinking = isStreaming && isAssistant && !message.content.trim();
 
-  // A rights-command directive is an answer, not a failure to answer, so it
-  // must not pick up the "we can connect you to a person" footnote.
-  const isRightsDirective =
-    message.answer_type === 'data_export_offer' ||
-    message.answer_type === 'data_erasure_offer';
-
   const isHandoffProposal =
     isAssistant &&
-    !isRightsDirective &&
     (message.response_type === 'not_answered' ||
       message.answer_type === 'handoff_proposal');
 

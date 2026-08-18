@@ -203,7 +203,9 @@ input {
   display: grid;
   min-height: 66px;
   flex-shrink: 0;
-  grid-template-columns: 40px 1fr 40px;
+  /* Back/spacer | title | gear | close. The gear opens the settings popup
+     that replaced the inline rights row and the /mydata slash commands. */
+  grid-template-columns: 40px 1fr 40px 40px;
   align-items: center;
   border-bottom: 1px solid var(--border-soft);
   padding: 0 14px;
@@ -514,49 +516,18 @@ input {
   padding: 12px 18px 11px;
 }
 
-.widget-memory-card {
-  margin-bottom: 10px;
-}
-
-.widget-memory-card label {
-  display: flex;
-  cursor: pointer;
-  align-items: flex-start;
-  gap: 9px;
-}
-
-.widget-memory-card input {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  margin: 2px 0 0;
-  accent-color: var(--indigo);
-}
-
-.widget-memory-card label > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.widget-memory-card strong,
-.widget-memory-active span {
-  font-size: 10.5px;
-  font-weight: 650;
-}
-
-.widget-memory-card small {
-  color: var(--fg-faint);
-  font-size: 9.5px;
-  line-height: 1.35;
-}
-
+/* Still used, now inside the settings popup rather than the inbox footer. */
 .widget-memory-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   color: var(--sage-deep);
+}
+
+.widget-memory-active > span {
+  font-size: 10.5px;
+  font-weight: 650;
 }
 
 .widget-memory-active button {
@@ -626,17 +597,33 @@ input {
   font-size: 11.5px;
 }
 
-/* GDPR Art. 15/17 controls, sitting next to the memory card because both are
-   about what the browser and the server hold on to. */
-.widget-rights {
+/* Settings popup. Anchored under the gear inside the shadow root -- it must
+   never portal to document.body, or it would inherit the host page's styles.
+
+   Holds every GDPR Art. 15/17 control plus the language picker and the
+   chat-memory toggle. These are the affordances that used to be an inline row
+   nobody could find and three slash commands nothing advertised. */
+.widget-settings {
+  position: absolute;
+  top: 58px;
+  right: 12px;
+  z-index: 20;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 10px;
+  width: 244px;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 12px 32px rgba(24, 22, 20, 0.14);
+  padding: 8px;
 }
 
-.widget-rights-label {
+.widget-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px;
   color: var(--fg-faint);
   font-size: 9.5px;
   font-weight: 650;
@@ -644,33 +631,112 @@ input {
   text-transform: uppercase;
 }
 
-.widget-rights button {
+.widget-settings-head button {
+  display: grid;
   cursor: pointer;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--indigo);
-  font-size: 10.5px;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
 }
 
-.widget-rights button:hover:not(:disabled) {
-  color: var(--indigo-deep);
+.widget-settings-head svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
 }
 
-.widget-rights button:disabled {
+.widget-settings-row {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  padding: 8px 8px;
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.widget-settings-row:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.widget-settings-row:disabled {
   cursor: default;
   color: var(--fg-faint);
 }
 
-.widget-rights-danger {
-  color: var(--clay-deep) !important;
+.widget-settings-danger {
+  color: var(--clay-deep);
 }
 
-.widget-rights-danger:hover:not(:disabled) {
-  color: #8a4230 !important;
+.widget-settings-danger:hover:not(:disabled) {
+  color: #8a4230;
+}
+
+.widget-settings-group {
+  padding: 6px 8px 8px;
+}
+
+.widget-settings-group label {
+  display: block;
+  color: var(--fg-faint);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.widget-settings-group select {
+  width: 100%;
+  margin-top: 5px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: white;
+  padding: 6px 7px;
+  color: var(--fg);
+  font-size: 11.5px;
+}
+
+/* The chat-memory toggle keeps its old look; only its home changed. */
+.widget-settings-group > label:has(input) {
+  display: flex;
+  cursor: pointer;
+  align-items: flex-start;
+  gap: 9px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.widget-settings-group input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: var(--indigo);
+}
+
+.widget-settings-group label > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--fg);
+}
+
+.widget-settings-group strong {
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.widget-settings-group small {
+  color: var(--fg-faint);
+  font-size: 9.5px;
+  line-height: 1.35;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .widget-privacy-notice {

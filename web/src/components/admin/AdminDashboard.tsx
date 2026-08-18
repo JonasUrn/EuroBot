@@ -5,6 +5,7 @@ import { conversationsApi, orgSettingsApi } from '@/api';
 import { useAuth } from '@/context';
 import { cn } from '@/lib/cn';
 import { Avatar, Eyebrow, IconButton } from '@/components/ui';
+import { UserSettingsPopover } from '@/components/settings/UserSettingsPopover';
 import { OverviewView } from './OverviewView';
 import { KnowledgeView } from './KnowledgeView';
 import { OrgConversationsView } from './OrgConversationsView';
@@ -106,6 +107,11 @@ const ROLE_LABEL: Record<string, string> = {
 
 export function AdminDashboard() {
   const { logout, user } = useAuth();
+  // Staff are data subjects too: their account and message data is covered by
+  // Art. 15 and 17 exactly like a customer's, and they had no rights UI at
+  // all. No language picker here — that governs the assistant's reply
+  // language to a customer, which staff do not have.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [companyTitle, setCompanyTitle] = useState('');
   const [activeView, setActiveView] = useState<AdminView>('overview');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
@@ -272,7 +278,16 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="mt-auto border-t border-[var(--border-soft)] px-3 pt-3 pb-3.5">
+        <div className="relative mt-auto border-t border-[var(--border-soft)] px-3 pt-3 pb-3.5">
+          {settingsOpen && (
+            <div className="absolute right-3 bottom-16 z-30">
+              <UserSettingsPopover
+                surface="app"
+                onClose={() => setSettingsOpen(false)}
+                onErased={() => logout()}
+              />
+            </div>
+          )}
           <div className="flex items-center gap-2.5 rounded-xl p-2">
             <Avatar
               role="assistant"
@@ -287,6 +302,23 @@ export function AdminDashboard() {
                 {ROLE_LABEL[user?.role ?? ''] ?? 'Team member'}
               </p>
             </div>
+            <IconButton
+              label="Settings"
+              size="sm"
+              onClick={() => setSettingsOpen((current) => !current)}
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="h-4 w-4"
+                >
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+                </svg>
+              }
+            />
             <IconButton
               label="Sign out"
               size="sm"

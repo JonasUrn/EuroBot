@@ -8,11 +8,6 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Depends
 
-from app.api.audit.models import (
-    AuditAction,
-    AuditResourceType,
-    actor_type_for_role,
-)
 from app.api.audit.service import AuditService
 from app.api.conversation.chat_message_models import (
     AnswerType,
@@ -53,37 +48,6 @@ from app.api.user.models import UserRole
 from app.config import config
 
 logger = logging.getLogger(__name__)
-
-# GDPR rights commands (Task D3). Slash-prefixed so they cannot collide with a
-# genuine question, and matched on the whole message so "what does /mydata do?"
-# is answered by the assistant rather than silently triggering an export offer.
-COMMAND_HUMAN = "/human"
-COMMAND_MY_DATA = "/mydata"
-COMMAND_DELETE_MY_DATA = "/deletemydata"
-
-DATA_EXPORT_MESSAGES_BY_LANGUAGE = {
-    "en": (
-        "You can download everything stored about you in this chat as a "
-        "machine-readable file."
-    ),
-    "lt": (
-        "Galite atsisiųsti visus apie jus šiame pokalbyje saugomus duomenis "
-        "kompiuterio skaitomu formatu."
-    ),
-}
-
-DATA_ERASURE_MESSAGES_BY_LANGUAGE = {
-    "en": (
-        "This permanently deletes your messages, conversations and stored "
-        "details. It cannot be undone. Please confirm to continue."
-    ),
-    "lt": (
-        "Tai visam laikui ištrins jūsų žinutes, pokalbius ir saugomus "
-        "duomenis. Šio veiksmo atšaukti negalima. Patvirtinkite, jei norite "
-        "tęsti."
-    ),
-}
-
 
 class ChatMessageService:
     def __init__(
@@ -226,29 +190,8 @@ class ChatMessageService:
         user_message: str,
         requester_role: UserRole,
         conversation_mode: ConversationMode = ConversationMode.CUSTOMER,
-        user_id: str | None = None,
     ) -> AsyncIterator[str]:
         user_message_at = datetime.now(UTC)
-
-        # Rights commands are intercepted before anything else touches the
-        # message -- before masking, before persistence, before the RAG call.
-        #
-        # The ordering is load-bearing. A command is an instruction to the
-        # system, not conversation content: masking it would mint vault
-        # entries for nothing, persisting it would drop "/deletemydata" into
-        # the transcript the user is about to export, and letting it reach the
-        # chain would bill an LLM call to answer a control message.
-        command = self._match_command(user_message)
-        if command is not None:
-            async for event in self._handle_command(
-                command,
-                conversation_id=conversation_id,
-                enterprise_id=enterprise_id,
-                requester_role=requester_role,
-                user_id=user_id,
-            ):
-                yield event
-            return
 
         # Everything from here on works on the masked form: what is persisted,
         # what is embedded, what is sent to the LLM and what is written into a
@@ -602,91 +545,6 @@ class ChatMessageService:
                 }
             )
             yield f"data: {handoff_event}\n\n"
-
-    def _match_command(self, user_message: str) -> str | None:
-        """
-        Exact, whole-message match only.
-
-        Substring matching would make "how do I use /deletemydata?" destructive
-        and "/mydata" inside a quoted paragraph trigger an offer. A command is
-        the entire message or it is ordinary text.
-        """
-        candidate = user_message.strip().lower()
-        if candidate in (COMMAND_HUMAN, COMMAND_MY_DATA, COMMAND_DELETE_MY_DATA):
-            return candidate
-        return None
-
-    async def _handle_command(
-        self,
-        command: str,
-        *,
-        conversation_id: str,
-        enterprise_id: str,
-        requester_role: UserRole,
-        user_id: str | None,
-    ) -> AsyncIterator[str]:
-        """
-        Answer a rights command without an LLM call.
-
-        `/human` behaves exactly like the phrase-matched handoff so the two
-        routes to a person are indistinguishable downstream. The two data
-        commands only emit a directive: the client acts on it by calling the
-        authenticated `/users/me` endpoints, which keeps authorization, the
-        actual work and the audit record in one place instead of two.
-        """
-        response_language = await self._response_language_for(enterprise_id, "")
-
-        if command == COMMAND_HUMAN:
-            handoff_message = self._handoff_message_for(response_language)
-            # Persisted, unlike the command itself: this one is the assistant
-            # talking to the user and belongs in the transcript.
-            await self._save_message(
-                conversation_id=conversation_id,
-                enterprise_id=enterprise_id,
-                role=MessageRole.ASSISTANT,
-                content=handoff_message,
-                response_type=AssistantResponseType.NOT_ANSWERED,
-                total_tokens=None,
-            )
-            answer_type = AnswerType.HANDOFF_PROPOSAL
-            response_type = AssistantResponseType.NOT_ANSWERED
-            content = handoff_message
-        elif command == COMMAND_MY_DATA:
-            answer_type = AnswerType.DATA_EXPORT_OFFER
-            # NEUTRAL, not NOT_ANSWERED. The client treats not_answered as a
-            # handoff proposal regardless of answer_type, so reusing it here
-            # would pop the "talk to a person?" modal on /mydata. The command
-            # was answered -- it just was not answered by the model.
-            response_type = AssistantResponseType.NEUTRAL
-            content = DATA_EXPORT_MESSAGES_BY_LANGUAGE.get(
-                response_language, DATA_EXPORT_MESSAGES_BY_LANGUAGE["en"]
-            )
-        else:
-            answer_type = AnswerType.DATA_ERASURE_OFFER
-            response_type = AssistantResponseType.NEUTRAL
-            content = DATA_ERASURE_MESSAGES_BY_LANGUAGE.get(
-                response_language, DATA_ERASURE_MESSAGES_BY_LANGUAGE["en"]
-            )
-
-        await self.audit.record_safe(
-            action=AuditAction.RIGHTS_COMMAND,
-            resource_type=AuditResourceType.CONVERSATION,
-            actor_id=user_id,
-            actor_type=actor_type_for_role(requester_role),
-            resource_id=conversation_id,
-            enterprise_id=enterprise_id,
-        )
-
-        event = json.dumps(
-            {
-                "content": content,
-                "done": True,
-                "response_type": response_type.value,
-                "answer_type": answer_type.value,
-                "total_tokens": None,
-            }
-        )
-        yield f"data: {event}\n\n"
 
     def _is_live_support_request(self, user_message: str) -> bool:
         normalized = user_message.lower()

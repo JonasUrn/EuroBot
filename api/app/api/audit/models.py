@@ -34,9 +34,14 @@ class AuditAction(StrEnum):
     DATA_EXPORT = "data.export"
     # Art. 17. Writes a tombstone with per-collection counts.
     DATA_ERASURE = "data.erasure"
-    # An in-chat rights command was invoked (/human, /mydata, /deletemydata).
-    # Records that the route was used; the export or erasure it leads to is
-    # audited separately by the endpoint that actually does the work.
+    # No longer emitted. The in-chat rights commands (/human, /mydata,
+    # /deletemydata) were replaced by buttons in the settings popup, and the
+    # export or erasure they lead to was always audited by the endpoint that
+    # does the work rather than by this record.
+    #
+    # The member stays because the audit log is append-only and hash-chained:
+    # historical records referencing "rights.command" must still deserialise,
+    # or chain verification breaks on every log written before the change.
     RIGHTS_COMMAND = "rights.command"
     # A caller passed a role check but asked for a resource belonging to another
     # tenant, and was refused. Always a FAILURE record: it describes an attempt,
