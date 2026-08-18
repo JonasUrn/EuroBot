@@ -30,6 +30,8 @@ from app.api.audit.models import (
 )
 from app.api.audit.service import AuditService
 from app.api.infrastructure.rate_limit import admin_login_rate_limiter
+from app.api.security.models import AlertingStatus, AlertTestResult
+from app.api.security.service import SecurityIncidentService
 from app.api.signup_codes.models import (
     SignupCodeCreate,
     SignupCodeResponse,
@@ -151,6 +153,53 @@ async def verify_admin_audit_log(
     chain_id: str = PLATFORM_CHAIN_ID,
 ) -> AuditChainVerification:
     return await audit.verify_chain(chain_id)
+
+
+@router.get(
+    "/security/alerting",
+    response_model=AlertingStatus,
+    dependencies=[Depends(require_platform_admin)],
+)
+async def get_alerting_status(
+    service: Annotated[SecurityIncidentService, Depends()],
+) -> AlertingStatus:
+    """
+    Whether Task E1's breach alerts can reach a human, plus the active
+    thresholds.
+
+    Platform-admin rather than tenant-owner because the webhook is a
+    deployment-level setting that alerts the EuroBot operations team. A tenant
+    owner can see their own incidents but has no way to act on this, so showing
+    it to them would be instructions they cannot follow.
+    """
+    return service.alerting_status()
+
+
+@router.post(
+    "/security/alerting/test",
+    response_model=AlertTestResult,
+    dependencies=[Depends(require_platform_admin)],
+)
+async def send_test_alert(
+    service: Annotated[SecurityIncidentService, Depends()],
+) -> AlertTestResult:
+    """
+    Post a harmless message to the configured channel.
+
+    The setup page needs a way to prove the webhook works; the alternative is
+    trusting a pasted URL, or staging a real attack to find out. Creates no
+    incident record -- nothing has happened.
+    """
+    delivered = await service.send_test_alert()
+    return AlertTestResult(
+        delivered=delivered,
+        detail=(
+            "Test alert delivered. Check the channel."
+            if delivered
+            else "Not delivered. SECURITY_ALERT_WEBHOOK_URL is unset, or the "
+            "webhook rejected the request."
+        ),
+    )
 
 
 @router.post(

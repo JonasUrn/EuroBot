@@ -7,12 +7,14 @@ from app.api.enterprise_settings.models import (
     OrgSettingsPatch,
     OrgSettingsPublicResponse,
     OrgSettingsResponse,
+    PrivacyPostureResponse,
     UsageSummaryResponse,
     WidgetOriginsRequest,
 )
 from app.api.enterprise_settings.service import OrgSettingsService
 from app.api.infrastructure.rate_limit import public_rate_limiter
 from app.api.user.models import UserResponse
+from app.config import config
 
 router = APIRouter(prefix="/org-settings", tags=["org-settings"])
 
@@ -43,6 +45,31 @@ async def update_org_settings(
     current_user: Annotated[UserResponse, Depends(require_admin)],
 ) -> OrgSettingsResponse:
     return await service.update_settings(current_user.enterprise_id, patch)
+
+
+@router.get("/privacy-posture", response_model=PrivacyPostureResponse)
+async def get_privacy_posture(
+    current_user: Annotated[UserResponse, Depends(require_employee)],
+) -> PrivacyPostureResponse:
+    """
+    Retention windows and processing facts, read from live config.
+
+    Served from configuration rather than written into the UI so the numbers a
+    customer copies into their own privacy policy cannot drift from the TTL
+    indexes that actually enforce them.
+    """
+    _ = current_user
+    return PrivacyPostureResponse(
+        policy_version=config["privacy_policy_version"],
+        retention_messages_days=config["retention_messages_days"],
+        retention_conversations_days=config["retention_conversations_days"],
+        retention_notifications_days=config["retention_notifications_days"],
+        retention_pii_token_map_hours=config["retention_pii_token_map_hours"],
+        pii_masking_enabled=config["pii_masking_enabled"],
+        model_provider=config["model_provider"],
+        embedding_provider=config["embedding_provider"],
+        ai_marking_method="metadata",
+    )
 
 
 @router.get("/usage", response_model=UsageSummaryResponse)

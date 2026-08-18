@@ -89,6 +89,29 @@ class SecurityIncidentPage(BaseModel):
     next_cursor: str | None
 
 
+class AlertingStatus(BaseModel):
+    """
+    Whether breach alerts can actually reach a human, for the operator setup UI.
+
+    Deliberately never carries the webhook URL: it is a credential, and anyone
+    holding it can post into the channel. `channel` says which service it points
+    at so the operator can confirm they configured the one they meant, without
+    the value leaving the server.
+    """
+
+    configured: bool
+    channel: str
+    cooldown_seconds: int
+    thresholds: dict[str, int]
+    working_hours: str
+    timezone: str
+
+
+class AlertTestResult(BaseModel):
+    delivered: bool
+    detail: str
+
+
 class IncidentScope(BaseModel):
     """
     The Art. 33(3)(a) answer: how many records and how many tenants an actor

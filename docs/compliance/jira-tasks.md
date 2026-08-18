@@ -468,12 +468,20 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
   correct counts fast.
 
 **FE**
-- None.
+- ~~None.~~ Added after the fact, because an endpoint nobody can see is a
+  control nobody uses:
+  - **Settings → Security** (workspace owner): incidents in plain language,
+    expandable to the scope counts, with the remaining Art. 33 hours shown on
+    high-severity signals.
+  - **EuroBot control → Breach alerting** (platform admin): whether the webhook
+    is configured, the active thresholds, and a **Send test alert** button.
+    Deliberately not in workspace settings — the webhook is a deployment-level
+    env var alerting the EuroBot team, and a customer could not act on it.
 
 **End result**
 - Suspicious access generates a real-time alert to a human and a timestamped
   incident record, with affected-scope numbers queryable for the 72h
-  notification.
+  notification — and both are visible in the product, not only over the API.
 
 **OQ — resolved**
 - Alert channel: **Slack/Discord webhook**, not email. The existing

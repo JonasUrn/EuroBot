@@ -11,9 +11,10 @@ from app.api.audit.models import (
     AuditStatus,
 )
 from app.api.audit.repository import AuditRepository
-from app.api.security.alerting import Alerter, get_alerter
+from app.api.security.alerting import Alerter, alert_channel_name, get_alerter
 from app.api.security.detector import AnomalyDetector, is_off_hours
 from app.api.security.models import (
+    AlertingStatus,
     IncidentScope,
     IncidentStatus,
     SecurityIncident,
@@ -191,6 +192,26 @@ class SecurityIncidentService:
         return await self.repository.find_page(
             enterprise_id=enterprise_id, limit=limit, before_id=before_id
         )
+
+    def alerting_status(self) -> AlertingStatus:
+        """Configuration summary for the operator setup UI. Never the URL."""
+        return AlertingStatus(
+            configured=bool(config["security_alert_webhook_url"]),
+            channel=alert_channel_name(),
+            cooldown_seconds=config["security_alert_cooldown_seconds"],
+            thresholds={
+                str(signal): threshold
+                for signal, (threshold, _) in detector.rules.items()
+            },
+            working_hours=(
+                f"{config['security_working_hours_start']:02d}:00"
+                f"-{config['security_working_hours_end']:02d}:00"
+            ),
+            timezone=config["security_off_hours_timezone"],
+        )
+
+    async def send_test_alert(self) -> bool:
+        return await self.alerter.send_test()
 
     async def get_incident(self, incident_id: str) -> dict | None:
         return await self.repository.get_by_id(incident_id)

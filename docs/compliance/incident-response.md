@@ -27,6 +27,12 @@ the code does.**
 
 ## 1. Set up the alert channel
 
+> **This is also in the UI.** The **EuroBot control** panel
+> (`admin.localhost:3000`, platform-admin login) has a **Breach alerting** card
+> showing whether the webhook is configured, the active thresholds, and a
+> **Send test alert** button. Set it up there — the steps below are the same
+> ones, kept here for reference and for anyone without panel access.
+
 Alerts go to a Slack or Discord incoming webhook. Both are supported; the code
 detects which from the URL host, so there is nothing else to configure.
 
@@ -66,12 +72,16 @@ concluding a quiet channel means a quiet system.
 Do this once, on the real deployment. An alerting path that has never fired is
 an assumption, not a control.
 
+The quick check is **Send test alert** in the control panel, which posts a
+harmless message and creates no incident record. To exercise the real detection
+path end to end:
+
 1. Attempt a login with a wrong password 11 times (default threshold: 10 in 5
    minutes).
 2. Confirm one message arrives in the channel.
 3. Attempt 10 more. Confirm **no second message** arrives (15-minute cooldown)
-   but `observed_count` on the open incident increases:
-   `GET /security-incidents` as an owner.
+   but `observed_count` on the open incident increases — visible in
+   **Settings → Security** as the workspace owner, or `GET /security-incidents`.
 
 ---
 
@@ -119,8 +129,10 @@ moot; if the API is ever scaled out, move the counters to Redis.
 
 ### Within minutes
 
-1. **Open the incident.** `GET /security-incidents` as an owner. Note the
-   incident id, `detected_at`, `actor_id`.
+1. **Open the incident.** **Settings → Security** in the workspace, as the
+   owner. Each incident expands to show the account involved, the activity
+   window, and the scope counts, with the remaining Art. 33 hours shown for
+   high-severity signals. (Equivalent API: `GET /security-incidents`.)
 2. **Decide: real or noise?**
    - `cross_tenant_attempt` → treat as real until proven otherwise.
    - `failed_auth_spike` from one actor → usually a forgotten password; check
@@ -134,6 +146,9 @@ moot; if the API is ever scaled out, move the counters to Redis.
    need legal sign-off.
 
 ### Establishing scope
+
+Expanding an incident in **Settings → Security** loads this automatically.
+Directly:
 
 ```
 GET /security-incidents/{incident_id}/scope

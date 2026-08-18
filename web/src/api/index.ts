@@ -14,8 +14,17 @@ export { consentApi } from './consent';
 export type { ConsentRecord, ConsentType } from './consent';
 export { orgSettingsApi } from './orgSettings';
 export { adminApi, ADMIN_TOKEN_KEY } from './admin';
+export type { AlertingStatus, AlertTestResult } from './admin';
+export { securityApi } from './security';
+export type {
+  SecurityIncident,
+  SecurityIncidentPage,
+  SecuritySignal,
+  IncidentScope,
+} from './security';
 export type {
   OrgSettings,
   OrgSettingsPublic,
   UsageSummary,
+  PrivacyPosture,
 } from './orgSettings';

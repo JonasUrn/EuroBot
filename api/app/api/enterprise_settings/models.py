@@ -35,6 +35,27 @@ class OrgSettingsResponse(BaseModel):
     allow_reference_highlights: bool = False
 
 
+class PrivacyPostureResponse(BaseModel):
+    """
+    The compliance facts a customer needs in order to write their own privacy
+    policy and answer their own customers' questions.
+
+    Read from live server configuration rather than restated in the UI, so the
+    numbers shown can never drift from the TTL indexes that actually enforce
+    them. Everything here is EuroBot's own posture -- no personal data.
+    """
+
+    policy_version: str
+    retention_messages_days: int
+    retention_conversations_days: int
+    retention_notifications_days: int
+    retention_pii_token_map_hours: int
+    pii_masking_enabled: bool
+    model_provider: str
+    embedding_provider: str
+    ai_marking_method: str
+
+
 class OrgSettingsPublicResponse(BaseModel):
     enterprise_id: str
     title: str

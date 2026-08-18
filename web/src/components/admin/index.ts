@@ -9,5 +9,8 @@ export { DOCXViewer } from './DOCXViewer';
 export { OrgConversationsView } from './OrgConversationsView';
 export { OrgSettingsView } from './OrgSettingsView';
 export { WidgetSettingsView } from './WidgetSettingsView';
+export { SettingsView, type SettingsTab } from './SettingsView';
+export { SecurityView } from './SecurityView';
+export { DataPrivacyView } from './DataPrivacyView';
 export { UsageDashboard, UsageMeters } from './UsageDashboard';
 export { UsersView } from './UsersView';

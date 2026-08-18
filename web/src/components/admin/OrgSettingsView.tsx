@@ -16,11 +16,14 @@ import { UsageDashboard } from './UsageDashboard';
 interface OrgSettingsViewProps {
   onOpenInstall?: () => void;
   onOpenTeam?: () => void;
+  /** Rendered inside the tabbed Settings page, which owns the page heading. */
+  embedded?: boolean;
 }
 
 export function OrgSettingsView({
   onOpenInstall,
   onOpenTeam,
+  embedded = false,
 }: OrgSettingsViewProps) {
   const { user } = useAuth();
   const canEdit = user?.role === 'owner' || user?.role === 'admin';
@@ -84,14 +87,16 @@ export function OrgSettingsView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
-        <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
-          Settings
-        </h1>
-        <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
-          Your workspace name and usage.
-        </p>
-      </div>
+      {!embedded && (
+        <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
+          <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
+            Settings
+          </h1>
+          <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+            Your workspace name and usage.
+          </p>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-12 md:px-7">
         {isLoading ? (
           <div className="flex h-40 items-center justify-center">
