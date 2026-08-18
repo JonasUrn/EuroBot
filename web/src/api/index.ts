@@ -3,7 +3,15 @@ export { conversationsApi } from './conversations';
 export { messagesApi } from './messages';
 export { authApi } from './auth';
 export { documentsApi } from './documents';
-export { usersApi } from './users';
+export { usersApi, dataRightsApi } from './users';
+export type {
+  DataExport,
+  ExportedConversation,
+  ExportedMessage,
+  ErasureTokenResponse,
+} from './users';
+export { consentApi } from './consent';
+export type { ConsentRecord, ConsentType } from './consent';
 export { orgSettingsApi } from './orgSettings';
 export { adminApi, ADMIN_TOKEN_KEY } from './admin';
 export type {

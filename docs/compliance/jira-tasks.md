@@ -118,7 +118,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ## EPIC B — Phase 1: Audit log + retention foundation
 
-### TASK B1 — Append-only audit log with tombstones
+### TASK B1 — Append-only audit log with tombstones - DONE
 
 - The technical foundation every later epic depends on.
 
@@ -281,7 +281,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ## EPIC D — Phase 3: User rights & consent
 
-### TASK D1 — Widget consent gate + storage hygiene
+### TASK D1 — Widget consent gate + storage hygiene - DONE
 
 - GDPR consent capture for anonymous widget users; firm up the cookieless
   claim.
@@ -306,17 +306,42 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
   withdraw it, and are no longer silently re-linked to old conversations
   across sessions.
 
-**OQ**
-- Legal basis for core chat: consent vs legitimate interest/contract? This
-  decides whether the gate blocks the chat itself or only optional extras
-  (lead capture/analytics). **Blocking — needs legal.**
+**OQ — resolved**
+- Legal basis for core chat: **legitimate interest / contract, not consent.**
+  Answering a support question the user themselves opened is covered by
+  Art. 6(1)(b)/(f), and the EDPB disfavours consent where another basis
+  genuinely applies — consent must be freely withdrawable, and withdrawing it
+  here would have to break the service the user asked for. What is mandatory
+  is Art. 13 transparency, so the widget shows a **notice with a
+  privacy-policy link, not a gate**, and conversation creation was left where
+  it was. AI Act Art. 50(1) requires disclosure only (shipped in A2) and adds
+  no consent requirement. Confirm with legal before launch; the code change to
+  make the notice blocking is small if they disagree.
+- Consent is captured server-side for the thing that does need it:
+  cross-session history persistence (`ConsentType.CHAT_HISTORY_PERSISTENCE`),
+  which the "Remember chats" opt-in already gated client-side but left with no
+  server record of when or under which policy version.
+- Withdrawal is not a flag: it calls `revoke_all_for_user`, so every resume
+  credential stops working server-side even if the browser never sends its
+  token back.
+
+**Deviation from the FE bullet above**
+- There is no widget conversation ID in `localStorage` and has not been for
+  some time. What persists is the anonymous JWT plus an *opt-in* resume token,
+  so the "silently re-linked" premise was already stale. Moving the JWT to
+  `sessionStorage` outright would have capped Art. 15/17 erasure at a single
+  tab and broken the shipped opt-in. Implemented instead as **`sessionStorage`
+  by default, promoted to `localStorage` only on "Remember chats"** — see
+  `web/src/widget/widgetTokenStorage.ts`. Every token reader goes through
+  `readAuthToken()` in `web/src/api/client.ts`; a call site that reads
+  `localStorage` directly will silently create a second anonymous user.
 
 **OOS**
 - Deletion/export flows (Tasks D2, D3).
 
 ---
 
-### TASK D2 — Data export & right-to-erasure endpoints
+### TASK D2 — Data export & right-to-erasure endpoints - DONE
 
 - GDPR Art. 15/17/20. Cascades across every store.
 
@@ -341,16 +366,40 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 - A user's data can be fully exported as JSON and fully erased with a
   verifiable audit trail.
 
-**OQ**
-- For anonymous widget sessions, what identifier scopes "my data" — the
-  session/conversation ID?
+**OQ — resolved**
+- Identifier for anonymous sessions: **the `user_id` in the presented JWT.**
+  That is the strongest identification available and requires collecting
+  nothing new, which is what Art. 11 contemplates — a controller is not
+  obliged to acquire extra identifying data to service a rights request, and
+  doing so would build the very profile the widget exists to avoid.
+
+**Decisions that departed from the bullets above**
+- **Export is returned inline as JSON**, not as a download link. A stored
+  export is a second copy of the person's whole file needing its own
+  encryption, retention and access control; returning it under the caller's
+  existing token creates no new artifact. The widget turns it into a file
+  client-side.
+- **Erasure is two calls.** `POST /users/me/data/erasure-token` issues a
+  short-lived single-use token that `DELETE /users/me/data` requires. These
+  endpoints are reachable with an anonymous widget token held in browser
+  storage, and one captured token should not be enough to irreversibly destroy
+  someone's data.
+- **`conversation_knowledge` is deliberately NOT purged.** Summaries are
+  generated from the stored transcript, which Task C1 stores masked, so they
+  contain placeholder tokens rather than personal data. This is asserted by
+  `api/tests/conversation_knowledge/test_no_raw_pii.py` — **if that test ever
+  fails, this decision must be revisited and the cascade extended.**
+- **No vector-store deletion in this path**, and none is needed: everything
+  indexed is enterprise-owned (documents redacted irreversibly by C2, plus the
+  masked-derived knowledge summaries). There is no per-user vector, so there
+  is no partial-erasure risk to guard against.
 
 **OOS**
 - The chat-command UX that triggers these (Task D3).
 
 ---
 
-### TASK D3 — In-chat rights commands + human handoff
+### TASK D3 — In-chat rights commands + human handoff - DONE
 
 - Makes D2 and the human-escape route reachable regardless of phrasing.
 
@@ -372,6 +421,24 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 **End result**
 - Any user — including Lithuanian speakers — can reach a human, export their
   data, or delete it, from visible controls or simple commands.
+
+**Implementation notes**
+- Commands are intercepted **before `pii.mask` and before persistence** in
+  `stream_assistant_response`. The ordering is load-bearing: a command is an
+  instruction, not conversation content, so masking one would mint vault
+  entries for nothing and persisting one would drop `/deletemydata` into the
+  transcript the user is about to export.
+- Matching is **whole-message only**, so "how do I use /deletemydata?" reaches
+  the assistant instead of opening a deletion offer.
+- `/mydata` and `/deletemydata` emit a *directive* rather than carrying data.
+  The client acts on it by calling the `/users/me` endpoints, which keeps
+  authorization, the work and the audit record in one place.
+- The data directives use `response_type: neutral`. The client treats
+  `not_answered` as a handoff proposal regardless of `answer_type`, so reusing
+  it would pop the "talk to a person?" modal on `/mydata`.
+- Much of the FE ask was already shipped by A2 — the persistent "Talk to a
+  human" control and the confirm-dialog pattern. What was added is the data
+  rights row and an erasure confirmation reusing that dialog.
 
 **OQ**
 - None.
@@ -526,3 +593,15 @@ above.
   region; set `FERNET_KEY` everywhere.
 - **Org:** name the person who owns the 72h clock and receives E1 alerts;
   decide retention numbers (B2) and chat legal basis (D1).
+
+---
+
+## Known gaps found while implementing, not yet tasks
+
+- **`cascade_delete` never purges `conversation_knowledge` or its vectors.**
+  `api/app/api/admin/enterprise_admin_service.py` deletes documents, chunks,
+  conversations, messages, users, settings and the PII vault, but knowledge
+  summaries and their Chroma entries survive the deletion of the enterprise
+  they belong to. Not a personal-data leak — the summaries are derived from
+  masked transcripts (see D2) — but it does leave orphaned tenant content and
+  orphaned vectors in a shared collection. Worth its own ticket.

@@ -4,6 +4,7 @@ from app.api.admin.router import router as admin_router
 from app.api.analytics.router import router as analytics_router
 from app.api.audit.router import router as audit_router
 from app.api.auth.router import router as auth_router
+from app.api.consent.router import router as consent_router
 from app.api.conversation.router import router as conversation_router
 from app.api.conversation_knowledge.router import router as knowledge_router
 from app.api.documents.router import router as documents_router
@@ -27,3 +28,4 @@ router.include_router(admin_router)
 router.include_router(notifications_router)
 router.include_router(analytics_router)
 router.include_router(audit_router)
+router.include_router(consent_router)

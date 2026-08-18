@@ -14,6 +14,7 @@ from app.api.enterprise_settings.models import (
 from app.api.pii.repository import PiiVaultRepository
 from app.api.pii.service import PiiService
 from app.api.user.models import UserRole
+from tests.audit.steps import mock_audit_service
 from tests.pii.steps import VALID_EMAILS, VALID_IBANS
 
 USER_MESSAGE = f"My email is {VALID_EMAILS[0]} and my IBAN is {VALID_IBANS[0]}."
@@ -99,6 +100,7 @@ def _make_service(test_db, reply_chunks: list[str]) -> tuple[ChatMessageService,
         mock_org_settings_service,
         mock_notification_service,
         PiiService(PiiVaultRepository(test_db)),
+        mock_audit_service(),
     )
     return service, {
         "captured": captured,

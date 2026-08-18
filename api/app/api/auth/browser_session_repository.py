@@ -50,6 +50,23 @@ class BrowserSessionRepository(BaseRepository):
             document["id"] = str(document.pop("_id"))
         return document
 
+    async def revoke_all_for_user(self, *, user_id: str) -> int:
+        """
+        Revoke every live resume credential this user holds, without needing the
+        token itself.
+
+        Consent withdrawal has to stop the processing server-side. Routing that
+        through `revoke` would make it depend on the browser still holding the
+        token it wants to disown -- so a user who cleared their storage, or
+        withdrew from a second device, would get a success response and a
+        credential that still works.
+        """
+        result = await self.collection.update_many(
+            {"user_id": user_id, "revoked_at": None},
+            {"$set": {"revoked_at": datetime.now(UTC)}},
+        )
+        return result.modified_count
+
     async def revoke(
         self, *, token_hash: str, user_id: str, enterprise_id: str
     ) -> bool:

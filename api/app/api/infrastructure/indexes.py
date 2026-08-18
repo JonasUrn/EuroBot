@@ -38,6 +38,10 @@ def _retention_seconds() -> dict[str, int]:
         # Created by Task C1; the TTL is declared here so the vault can never be
         # introduced without an expiry attached to it.
         "pii_token_map": config["retention_pii_token_map_hours"] * SECONDS_PER_HOUR,
+        # Deliberately the longest window here: the record has to outlive the
+        # data it authorised. The invariant is enforced in config.py, not left
+        # to whoever edits the env vars.
+        "consent_records": config["retention_consent_records_days"] * SECONDS_PER_DAY,
     }
 
 

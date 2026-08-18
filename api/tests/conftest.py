@@ -11,7 +11,10 @@ from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.api.infrastructure.database import AuditDatabase, Database
 from app.api.infrastructure.langchain.vector_store import get_vector_store
-from app.api.infrastructure.rate_limit import register_rate_limiter
+from app.api.infrastructure.rate_limit import (
+    data_rights_rate_limiter,
+    register_rate_limiter,
+)
 from app.api.signup_codes.service import SignupCodeService
 from app.api.user.models import UserCreate, UserResponse, UserRole
 from app.api.user.repository import UserRepository
@@ -113,6 +116,10 @@ async def test_client(test_db, audit_db):
 
     app.dependency_overrides[SignupCodeService] = mock_signup_code_service
     app.dependency_overrides[register_rate_limiter] = lambda: None
+    # The data-rights limiter is per-IP and in-memory, so its window would
+    # otherwise carry across tests -- every test shares one client host. Lifted
+    # deliberately in tests/user/test_data_rights_rate_limit.py.
+    app.dependency_overrides[data_rights_rate_limiter] = lambda: None
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

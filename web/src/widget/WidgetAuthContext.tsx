@@ -8,13 +8,18 @@ import {
   type ReactNode,
 } from 'react';
 import { AuthContext } from '@/context/AuthContext';
-import { authApi } from '@/api';
+import { authApi, consentApi } from '@/api';
 import { decodeJWT, isTokenExpired } from '@/lib';
 import type { User } from '@/types';
-
-const WIDGET_TOKEN_KEY = 'flowabot_widget_token';
-const resumeKey = (enterpriseId: string) =>
-  `flowabot_widget_resume_${enterpriseId}`;
+import {
+  WIDGET_TOKEN_KEY,
+  isRemembered as readIsRemembered,
+  moveStored,
+  readStored,
+  removeStored,
+  resumeKey,
+  writeStored,
+} from './widgetTokenStorage';
 
 interface WidgetHistoryContextValue {
   isRemembered: boolean;
@@ -40,17 +45,24 @@ export function WidgetAuthProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [isRemembered, setIsRemembered] = useState(false);
 
-  const applyAccessToken = useCallback((accessToken: string) => {
-    localStorage.setItem(WIDGET_TOKEN_KEY, accessToken);
-    setToken(accessToken);
-    setUser(decodeJWT(accessToken));
-  }, []);
+  const applyAccessToken = useCallback(
+    (accessToken: string, persist: boolean) => {
+      writeStored(WIDGET_TOKEN_KEY, accessToken, persist);
+      setToken(accessToken);
+      setUser(decodeJWT(accessToken));
+    },
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
 
     async function init() {
-      const stored = localStorage.getItem(WIDGET_TOKEN_KEY);
+      // Where the resume credential sits is the source of truth for whether
+      // this browser was opted in, so it is read before anything else.
+      const remembered = readIsRemembered(enterpriseId);
+
+      const stored = readStored(WIDGET_TOKEN_KEY);
       if (stored && !isTokenExpired(stored)) {
         try {
           const decoded = decodeJWT(stored);
@@ -61,9 +73,7 @@ export function WidgetAuthProvider({
             if (!cancelled) {
               setToken(stored);
               setUser(decoded);
-              setIsRemembered(
-                Boolean(localStorage.getItem(resumeKey(enterpriseId)))
-              );
+              setIsRemembered(remembered);
               setIsLoading(false);
             }
             return;
@@ -72,9 +82,9 @@ export function WidgetAuthProvider({
           // Fall through to the scoped resume credential.
         }
       }
-      localStorage.removeItem(WIDGET_TOKEN_KEY);
+      removeStored(WIDGET_TOKEN_KEY);
 
-      const browserToken = localStorage.getItem(resumeKey(enterpriseId));
+      const browserToken = readStored(resumeKey(enterpriseId));
       if (browserToken) {
         try {
           const response = await authApi.resumeBrowserSession(
@@ -82,23 +92,23 @@ export function WidgetAuthProvider({
             browserToken
           );
           if (!cancelled) {
-            localStorage.setItem(
-              resumeKey(enterpriseId),
-              response.browser_token
-            );
-            applyAccessToken(response.access_token);
+            // A resume credential only exists because the user opted in, so
+            // the rotated one and the access token both persist.
+            writeStored(resumeKey(enterpriseId), response.browser_token, true);
+            applyAccessToken(response.access_token, true);
             setIsRemembered(true);
             setIsLoading(false);
           }
           return;
         } catch {
-          localStorage.removeItem(resumeKey(enterpriseId));
+          removeStored(resumeKey(enterpriseId));
         }
       }
 
       try {
         const response = await authApi.createAnonymous(enterpriseId);
-        if (!cancelled) applyAccessToken(response.access_token);
+        // Session-scoped until the user asks to be remembered.
+        if (!cancelled) applyAccessToken(response.access_token, false);
       } catch {
         // Remains unauthenticated.
       } finally {
@@ -114,22 +124,35 @@ export function WidgetAuthProvider({
 
   const rememberChats = useCallback(async () => {
     const response = await authApi.createBrowserSession();
-    localStorage.setItem(resumeKey(enterpriseId), response.browser_token);
+    writeStored(resumeKey(enterpriseId), response.browser_token, true);
+    // Promote the identity too, otherwise the resume credential outlives the
+    // token it belongs to and the next visit starts a second anonymous user.
+    moveStored(WIDGET_TOKEN_KEY, true);
     setIsRemembered(true);
+    // Persisting history across sessions is the part that actually runs on
+    // consent, so this is where the server-side record is created.
+    await consentApi.give('chat_history_persistence');
   }, [enterpriseId]);
 
   const forgetChats = useCallback(async () => {
-    const browserToken = localStorage.getItem(resumeKey(enterpriseId));
+    const browserToken = readStored(resumeKey(enterpriseId));
     try {
       if (browserToken) await authApi.revokeBrowserSession(browserToken);
+      // Withdrawal has to reach the server: it revokes every resume credential
+      // for this user, so clearing browser storage alone would leave a working
+      // credential behind.
+      await consentApi.withdraw('chat_history_persistence');
     } finally {
-      localStorage.removeItem(resumeKey(enterpriseId));
+      removeStored(resumeKey(enterpriseId));
+      // Demote rather than drop: the user is still mid-conversation, they just
+      // do not want it to survive this session.
+      moveStored(WIDGET_TOKEN_KEY, false);
       setIsRemembered(false);
     }
   }, [enterpriseId]);
 
   const logout = useCallback(() => {
-    localStorage.removeItem(WIDGET_TOKEN_KEY);
+    removeStored(WIDGET_TOKEN_KEY);
     setToken(null);
     setUser(null);
   }, []);

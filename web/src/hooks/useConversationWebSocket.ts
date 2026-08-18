@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { getApiBaseUrl, getTokenKey } from '@/api/client';
+import { getApiBaseUrl, readAuthToken } from '@/api/client';
 
 interface WebSocketMessage {
   type: 'connected' | 'message' | 'status_change';
@@ -40,7 +40,7 @@ export function useConversationWebSocket({
   useEffect(() => {
     if (!conversationId) return;
 
-    const token = localStorage.getItem(getTokenKey());
+    const token = readAuthToken();
     if (!token) return;
 
     const ws = new WebSocket(

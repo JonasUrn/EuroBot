@@ -41,3 +41,12 @@ anonymous_message_rate_limiter = SimpleRateLimiter(
     max_requests=config["rate_limit_anonymous_message_max_requests"],
     window_seconds=config["rate_limit_anonymous_message_window_seconds"],
 )
+# GDPR Art. 15/17 endpoints. Deliberately tight: an export is a bulk read of
+# everything held about a person and an erasure is irreversible, so neither has
+# a legitimate high-frequency use. These are also the first signals Task E1
+# will watch for, and a limiter here keeps the volume it has to reason about
+# bounded.
+data_rights_rate_limiter = SimpleRateLimiter(
+    max_requests=config["rate_limit_data_rights_max_requests"],
+    window_seconds=config["rate_limit_data_rights_window_seconds"],
+)
