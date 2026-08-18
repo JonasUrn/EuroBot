@@ -23,7 +23,9 @@ user what they may want to commit.
 
 Read-only git commands (`git status`, `git diff`, `git log`) are fine.
 
-The root `AGENTS.md` Git policy is authoritative if another instruction differs.
+The root `AGENTS.md` is authoritative on **any** topic where another instruction
+differs, not only Git — see its `## Precedence` section. Git policy and the
+compliance gate below in particular cannot be relaxed here.
 
 ## Running the backend
 
@@ -59,15 +61,40 @@ tests run without real secrets.
 ## Default workflow
 
 1. Clarify the task, acceptance criteria, and constraints.
-2. Produce a short implementation plan before changing files.
-3. Implement only what was asked.
-4. Add or update tests that prove the acceptance criteria.
-5. Run the checks above and report the actual output.
-6. Run the app when manual validation is needed (`docker compose up`, plus
+2. **Compliance gate — before planning, not after.** Assess every feature or
+   change for EU GDPR and EU AI Act compatibility **before** editing files. If
+   the requested approach would create a compliance conflict, **stop before
+   editing** and surface the specific issue together with a compliant
+   alternative. Do not silently pick the compliant variant, and do not silently
+   implement the non-compliant one. If a compliance question is genuinely open,
+   ask it rather than assuming. Never present a technical change as legal
+   certification.
+
+   This step is ahead of the plan step deliberately: the assessment has to shape
+   the plan, not audit it afterwards. Backend-specific traps:
+
+   - `AuditRecord` is `extra="forbid"` on purpose (`app/api/audit/models.py`).
+     Attaching a message body, an email or any other personal data to an audit
+     record is a validation error, not a style preference. Use the identifiers
+     the model already declares.
+   - A new collection holding personal data needs a retention TTL entry in
+     `app/api/infrastructure/indexes.py`. The audit and security-incident
+     collections deliberately have **no** TTL — they are the evidence record.
+   - Message text reaches the model through `app/api/pii/` masking. Do not log
+     raw message content, and do not bypass the masker on a new path.
+   - Consent records (`app/api/consent/`) authorise specific processing. Do not
+     widen what a stored consent covers without saying so.
+
+   Substantive reference: `docs/compliance/eu-compliance-plan.md`.
+3. Produce a short implementation plan before changing files.
+4. Implement only what was asked.
+5. Add or update tests that prove the acceptance criteria.
+6. Run the checks above and report the actual output.
+7. Run the app when manual validation is needed (`docker compose up`, plus
    `npm run dev` in `web/` or `landing-page/` if the change is user-visible).
-7. Ask the user to manually test the affected flow and wait for confirmation.
-8. Re-run lint/format if manual testing produced fixes.
-9. Hand the change over for the user to commit. See **Git policy** above.
+8. Ask the user to manually test the affected flow and wait for confirmation.
+9. Re-run lint/format if manual testing produced fixes.
+10. Hand the change over for the user to commit. See **Git policy** above.
 
 ## Things that will bite you
 

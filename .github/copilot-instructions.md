@@ -30,12 +30,20 @@ frontend, or coordinated across both.
 
 Preferred sequence for full-stack work:
 
-1. Backend lead defines and implements the backend/API contract first.
-2. Frontend lead consumes the backend handoff and updates clients, types, hooks, and UI.
-3. Reviewer checks every touched project against the original task and acceptance criteria.
-4. Run automated checks for each touched project.
-5. Run the app locally when manual validation is needed and ask the user to confirm.
-6. Hand the change to the user to commit. Do not commit or push it yourself.
+1. **Compliance gate.** Assess every feature or change for EU GDPR and EU AI Act
+   compatibility **before** editing files. If the requested approach would
+   create a compliance conflict, **stop before editing** and surface the
+   specific issue together with a compliant alternative. Do not silently pick
+   the compliant variant, and do not silently implement the non-compliant one.
+   If a compliance question is genuinely open, ask it rather than assuming.
+   Never present a technical change as legal certification. Reference:
+   `docs/compliance/eu-compliance-plan.md`.
+2. Backend lead defines and implements the backend/API contract first.
+3. Frontend lead consumes the backend handoff and updates clients, types, hooks, and UI.
+4. Reviewer checks every touched project against the original task and acceptance criteria, including the compliance assessment from step 1.
+5. Run automated checks for each touched project.
+6. Run the app locally when manual validation is needed and ask the user to confirm.
+7. Hand the change to the user to commit. Do not commit or push it yourself.
 
 ## Build, test, and lint commands
 
@@ -81,6 +89,7 @@ not report a frontend change as verified on the strength of lint alone.
 
 - Use FastAPI dependency injection throughout constructors with `Annotated[..., Depends(...)]` (services depend on repositories/services; repositories depend on `get_database`).
 - Keep role/permission checks explicit at router boundaries using auth dependencies (`require_employee`, `require_user_or_anonymous`, etc.) from `app/api/auth/dependencies.py`.
+- Treat GDPR and EU AI Act obligations as explicit, checkable requirements, not background context. The controls live in `app/api/pii/` (masking), `consent/`, `audit/` (hash-chained; `AuditRecord` is `extra="forbid"`, so personal data cannot be attached), `security/`, `ai_marking/` (Art. 50 disclosure), retention TTLs in `app/api/infrastructure/indexes.py`, and the data-rights routes under `app/api/user/`. A new collection holding personal data needs a TTL entry; the audit and incident collections deliberately have none.
 - Keep admin auth isolated from customer auth: admin JWT handling lives in `app/api/admin/auth_service.py` and uses separate `ADMIN_JWT_SECRET_KEY`.
 - Central runtime config is `app/config.py`; env values are loaded once and accessed via `config[...]`/`config.get(...)`. Non-test startup enforces JWT secret length and secret separation.
 - Repository outputs and API response mapping are explicit: repositories return dicts with string `id`, and services map those dicts into response models (often via `_to_response` helpers).

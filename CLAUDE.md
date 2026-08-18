@@ -26,6 +26,37 @@ This overrides any conflicting instruction in nested files (`api/AGENTS.md`,
 
 ---
 
+## Compliance
+
+This codebase carries EU GDPR and EU AI Act obligations, and the controls that
+implement them are easy to break by accident — log a raw message, add a
+collection with no TTL, attach an email to an audit record, delete the AI
+disclosure strip because it looks like clutter.
+
+The rule, repeated here for the same reason the Git policy is — it must never
+be missed:
+
+- Assess every feature or change for EU GDPR and EU AI Act compatibility
+  **before** editing files.
+- If the requested approach would create a compliance conflict, **stop before
+  editing** and surface the specific issue together with a compliant
+  alternative. Do not silently pick the compliant variant, and do not silently
+  implement the non-compliant one.
+- If a compliance question is genuinely open, ask it rather than assuming.
+- Never present a technical change as legal certification. The code implements
+  controls; it does not certify anything.
+
+The controls live in `api/app/api/pii/` (masking), `consent/`, `audit/`
+(hash-chained, `AuditRecord` is `extra="forbid"` so personal data cannot be
+attached), `security/`, `ai_marking/`, plus retention TTLs in
+`api/app/api/infrastructure/indexes.py` and the data-rights routes under
+`api/app/api/user/`. Substantive reference:
+[docs/compliance/eu-compliance-plan.md](docs/compliance/eu-compliance-plan.md).
+
+Like the Git policy, this overrides any conflicting instruction in nested files.
+
+---
+
 ## Layout
 
 Monorepo — no sibling repositories to look for.
