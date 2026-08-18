@@ -7,6 +7,7 @@ import {
   CreateSignupCodeDialog,
   EnterprisesTable,
   RequireAdminAuth,
+  SecurityAlertingCard,
   SignupCodeRevealCard,
   SignupCodesTable,
 } from '@/components/admin-panel';
@@ -151,6 +152,8 @@ function CreatorDashboard() {
           isLoading={codesLoading}
           onRevoke={handleRevoke}
         />
+
+        <SecurityAlertingCard />
       </div>
 
       <CreateSignupCodeDialog

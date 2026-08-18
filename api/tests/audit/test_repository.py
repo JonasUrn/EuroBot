@@ -49,7 +49,21 @@ class TestAuditRepositoryIsAppendOnly:
             if not name.startswith("_")
         }
 
-        assert_that(public, is_({"insert", "get_last", "find_page", "iter_chain"}))
+        # Exact set, not a subset check: the point is that adding a method here
+        # is a deliberate act. `scope_for_actor` is Task E1's Art. 33 scope
+        # aggregation -- a read, and the only write remains `insert`.
+        assert_that(
+            public,
+            is_(
+                {
+                    "insert",
+                    "get_last",
+                    "find_page",
+                    "iter_chain",
+                    "scope_for_actor",
+                }
+            ),
+        )
 
     def test_given_audit_record_when_adding_unknown_field_then_rejected(self):
         # extra="forbid" is what stops a call site attaching message text or a

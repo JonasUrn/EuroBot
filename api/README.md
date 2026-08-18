@@ -173,6 +173,12 @@ Obtain from the relevant provider's dashboard:
 `MODEL_PROVIDER` and `EMBEDDING_PROVIDER` accept only `openai`, `openrouter`,
 or `mistral`. `EMBEDDING_API_KEY` is optional and defaults to `MODEL_API_KEY`.
 
+**`openrouter` is development-only.** It brokers requests to arbitrary upstream
+hosts worldwide, so no EU data-residency guarantee survives it. The app refuses
+to start with it when `ENVIRONMENT=production` — see `validate_eu_providers()`
+in `app/config.py`. In production use `openai` with EU data residency enabled on
+the account (`docs/compliance/openai-eu-residency.md`) or `mistral`.
+
 #### `SMTP_USERNAME` / `SMTP_PASSWORD` (outbound email)
 
 For Gmail: enable 2FA, then create an **app password** at https://myaccount.google.com/apppasswords and paste it as `SMTP_PASSWORD`. For Hostinger or another provider, use the mailbox credentials it provided.

@@ -275,10 +275,25 @@ export function WidgetShell({ enterpriseId }: WidgetShellProps) {
     setNotice(null);
     try {
       const data = await dataRightsApi.export();
+      // AI Act Art. 50(2): the transcript has to say which turns a machine
+      // produced. Every message already carries `ai_generated`, but a person
+      // opening the file should not have to infer what that key means, so the
+      // download leads with a plain-language note. Added client-side because
+      // it describes the file, not the stored record.
+      const marked = {
+        ai_disclosure: {
+          notice:
+            'Messages with "ai_generated": true were produced by an AI ' +
+            'assistant, not by a human.',
+          marking_method: 'metadata',
+          regulation: 'EU AI Act Art. 50(2)',
+        },
+        ...data,
+      };
       // Handed straight to the browser as a file. The export is returned
       // inline rather than stored behind a link, so there is no second copy
       // of the person's data sitting anywhere waiting to be secured.
-      const blob = new Blob([JSON.stringify(data, null, 2)], {
+      const blob = new Blob([JSON.stringify(marked, null, 2)], {
         type: 'application/json',
       });
       const url = URL.createObjectURL(blob);

@@ -183,6 +183,45 @@ VALUES = {
     "smtp_from_email": os.getenv("SMTP_FROM_EMAIL", ""),
     "smtp_from_name": os.getenv("SMTP_FROM_NAME", "CS Support Bot"),
     "smtp_use_tls": os.getenv("SMTP_USE_TLS", "true").lower() == "true",
+    # --- Task E1: breach detection -------------------------------------------
+    # Slack or Discord incoming webhook. Empty means alerts are logged only, and
+    # incidents record alert_delivered=False so the gap is visible rather than
+    # mistaken for an absence of incidents. See
+    # docs/compliance/incident-response.md.
+    "security_alert_webhook_url": os.getenv("SECURITY_ALERT_WEBHOOK_URL", ""),
+    # How long one (signal, actor) pair stays quiet after alerting. A sustained
+    # attack keeps extending its incident, but must not keep posting.
+    "security_alert_cooldown_seconds": int(
+        os.getenv("SECURITY_ALERT_COOLDOWN_SECONDS", "900")
+    ),
+    # Thresholds are deliberately loose starting points, set without production
+    # traffic to tune against. An alert channel that cries wolf gets muted, and a
+    # muted channel is worse than no detector at all.
+    "security_bulk_read_threshold": int(
+        os.getenv("SECURITY_BULK_READ_THRESHOLD", "100")
+    ),
+    "security_bulk_read_window_seconds": int(
+        os.getenv("SECURITY_BULK_READ_WINDOW_SECONDS", "300")
+    ),
+    "security_repeated_export_threshold": int(
+        os.getenv("SECURITY_REPEATED_EXPORT_THRESHOLD", "3")
+    ),
+    "security_repeated_export_window_seconds": int(
+        os.getenv("SECURITY_REPEATED_EXPORT_WINDOW_SECONDS", "3600")
+    ),
+    "security_failed_auth_threshold": int(
+        os.getenv("SECURITY_FAILED_AUTH_THRESHOLD", "10")
+    ),
+    "security_failed_auth_window_seconds": int(
+        os.getenv("SECURITY_FAILED_AUTH_WINDOW_SECONDS", "300")
+    ),
+    # Working hours for the off-hours-admin signal, in the business's own
+    # timezone -- 03:00 local is the tell, and that is meaningless in UTC.
+    "security_off_hours_timezone": os.getenv(
+        "SECURITY_OFF_HOURS_TIMEZONE", "Europe/Vilnius"
+    ),
+    "security_working_hours_start": int(os.getenv("SECURITY_WORKING_HOURS_START", "7")),
+    "security_working_hours_end": int(os.getenv("SECURITY_WORKING_HOURS_END", "21")),
 }
 
 
@@ -198,6 +237,40 @@ class Config:
 
 
 config = Config()
+
+
+# Providers that stay in the registry for local development but must never see
+# production traffic. OpenRouter brokers to arbitrary upstream hosts worldwide,
+# so an EU guarantee cannot survive it.
+_DEVELOPMENT_ONLY_PROVIDERS = frozenset({"openrouter"})
+
+
+def validate_eu_providers() -> None:
+    """
+    Task F1. EuroBot's whole claim is that customer data is processed inside the
+    EU, so this is not a mode to switch on -- it is unconditional in production.
+
+    Groq and Google are already gone from PROVIDER_REGISTRY. `openrouter`
+    survives because it is genuinely useful for testing against cheap models
+    locally, and it is the one remaining way to route a real customer
+    conversation to a US broker with an unknown downstream host. Enforced here
+    rather than written down, because a rule only a README knows is not a
+    control.
+    """
+    if config["environment"] != "production":
+        return
+
+    for key, env_name in (
+        ("model_provider", "MODEL_PROVIDER"),
+        ("embedding_provider", "EMBEDDING_PROVIDER"),
+    ):
+        if config[key] in _DEVELOPMENT_ONLY_PROVIDERS:
+            raise ValueError(
+                f"{env_name}={config[key]!r} is development-only and cannot be "
+                "used in production: it routes customer data to a non-EU broker. "
+                "Use 'openai' (with EU data residency enabled on the account -- "
+                "see docs/compliance/openai-eu-residency.md) or 'mistral'."
+            )
 
 
 def validate_startup_config() -> None:
@@ -223,6 +296,8 @@ def validate_startup_config() -> None:
             f"RETENTION_CONVERSATIONS_DAYS ({conversations_days}), otherwise the "
             "consent record expires before the data it authorised."
         )
+
+    validate_eu_providers()
 
     if config["environment"] == "test":
         return

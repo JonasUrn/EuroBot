@@ -35,8 +35,28 @@ export interface UsageSummary {
   contact_email: string;
 }
 
+/**
+ * Read from live server config, not restated here, so the numbers a customer
+ * copies into their own privacy policy cannot drift from the TTL indexes that
+ * enforce them.
+ */
+export interface PrivacyPosture {
+  policy_version: string;
+  retention_messages_days: number;
+  retention_conversations_days: number;
+  retention_notifications_days: number;
+  retention_pii_token_map_hours: number;
+  pii_masking_enabled: boolean;
+  model_provider: string;
+  embedding_provider: string;
+  ai_marking_method: string;
+}
+
 export const orgSettingsApi = {
   get: () => apiClient<OrgSettings>('/org-settings'),
+
+  getPrivacyPosture: () =>
+    apiClient<PrivacyPosture>('/org-settings/privacy-posture'),
 
   updateTitle: (title: string) =>
     apiClient<OrgSettings>('/org-settings', {

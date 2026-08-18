@@ -52,7 +52,14 @@ function Step({
   );
 }
 
-export function WidgetSettingsView() {
+interface WidgetSettingsViewProps {
+  /** Rendered inside the tabbed Settings page, which owns the page heading. */
+  embedded?: boolean;
+}
+
+export function WidgetSettingsView({
+  embedded = false,
+}: WidgetSettingsViewProps = {}) {
   const { user } = useAuth();
   const canEdit = user?.role === 'owner' || user?.role === 'admin';
 
@@ -138,15 +145,19 @@ export function WidgetSettingsView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
-        <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
-          Install on your site
-        </h1>
-        <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
-          Two steps. Ten minutes. Your web person can do this once and never
-          again.
-        </p>
-      </div>
+      {/* Suppressed when embedded in the tabbed Settings page, which supplies
+          its own heading — two stacked page titles read as a broken layout. */}
+      {!embedded && (
+        <div className="shrink-0 border-b border-[var(--border)] px-6 pt-6 pb-4.5 md:px-7">
+          <h1 className="text-[21px] font-semibold tracking-[-0.015em]">
+            Install on your site
+          </h1>
+          <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
+            Two steps. Ten minutes. Your web person can do this once and never
+            again.
+          </p>
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-12 md:px-7">
         <div className="flex max-w-[720px] flex-col gap-4.5">

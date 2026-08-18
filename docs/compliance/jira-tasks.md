@@ -450,7 +450,7 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 ## EPIC E — Phase 4: Breach detection
 
-### TASK E1 — Anomaly detection + alerting + incident records
+### TASK E1 — Anomaly detection + alerting + incident records - DONE
 
 - GDPR Art. 33/34. Depends on Epic B.
 
@@ -468,26 +468,77 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
   correct counts fast.
 
 **FE**
-- None.
+- ~~None.~~ Added after the fact, because an endpoint nobody can see is a
+  control nobody uses:
+  - **Settings → Security** (workspace owner): incidents in plain language,
+    expandable to the scope counts, with the remaining Art. 33 hours shown on
+    high-severity signals.
+  - **EuroBot control → Breach alerting** (platform admin): whether the webhook
+    is configured, the active thresholds, and a **Send test alert** button.
+    Deliberately not in workspace settings — the webhook is a deployment-level
+    env var alerting the EuroBot team, and a customer could not act on it.
 
 **End result**
 - Suspicious access generates a real-time alert to a human and a timestamped
   incident record, with affected-scope numbers queryable for the 72h
-  notification.
+  notification — and both are visible in the product, not only over the API.
 
-**OQ**
-- Alert channel choice (Slack/Discord vs email)? Who is on-call?
-- Concrete thresholds per signal — tune to real traffic.
+**OQ — resolved**
+- Alert channel: **Slack/Discord webhook**, not email. The existing
+  `SmtpEmailSender` was the tempting reuse — it already has an outbox double for
+  tests — but it is synchronous `smtplib` inside `async def` and would block the
+  event loop on the audit-write path. `httpx` was already a dependency, so the
+  webhook client cost nothing new. The payload key is chosen from the URL host,
+  so Slack and Discord both work with one config var.
+- Thresholds: **deliberately loose config defaults**, documented for tuning in
+  `docs/compliance/incident-response.md`. There is no production traffic to
+  calibrate against, and a detector that cries wolf gets muted — which is worse
+  than no detector. `cross_tenant_attempt` is the exception at a threshold of 1:
+  every legitimate caller stays inside its own tenant, so any occurrence is real.
+- Who is on-call: **still open, and it is the one blocking item.** Art. 33's
+  clock starts on awareness, and an alert channel nobody owns manufactures
+  awareness without response. `incident-response.md` has a named-owner table to
+  fill in.
+
+**Implementation notes**
+- The hook is a single call in `AuditService.record`, right after the append
+  succeeds. That one site covers all ~15 audit call sites including
+  `record_safe`, so no call site changed.
+- Detector errors are swallowed and logged by type. `record` (not `record_safe`)
+  is used on the erasure and delete paths precisely so a failure aborts the
+  request; a detector bug must never turn "could not evaluate a heuristic" into
+  "the user's erasure failed". Tested explicitly.
+- `security_incidents` lives in the **main** database, not the audit one — the
+  production audit credential is scoped to insert+find on `audit_log` alone and
+  could neither create the collection nor update an open incident.
+- **Alert-storm control** was not in the original bullets and turned out to be
+  load-bearing. Sustained activity extends one open incident (advancing
+  `event_window_end`, incrementing `observed_count`) rather than opening a new
+  one per event, and the webhook is suppressed for 15 minutes per
+  (signal, actor). Without this, one attacker posts hundreds of messages and the
+  channel gets muted; and `detected_at` would be rewritten on every event,
+  continually resetting the 72h deadline.
+- Scope queries return **counts and cardinalities only**, never the affected
+  ids. Naming data subjects in a breach record would make it a second copy of
+  the data that may have been breached.
+- The detector's reported `event_window_start` is the **whole evaluation
+  window**, not the earliest retained event. For a threshold-1 signal those are
+  the same instant, which would collapse the scope query to zero seconds and
+  report that nothing was touched.
+- Counters are in-process, per worker. With multiple workers effective
+  thresholds are per worker; noted in the runbook as the thing to move to Redis
+  if the API is ever scaled out.
 
 **OOS**
 - ML-based anomaly detection (thresholds are sufficient).
-- The legal notification template itself (non-code).
+- The legal notification template itself (non-code) — still unwritten, needs
+  legal input. The scope query supplies the numbers it requires.
 
 ---
 
 ## EPIC F — Phase 5: Ongoing hardening
 
-### TASK F1 — EU-hosted inference migration
+### TASK F1 — EU-hosted inference migration - DONE
 
 - Data-sovereignty for the "EuroBot" claim; typically cheaper than current.
 
@@ -508,19 +559,44 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 - Customer data is processed only by EU-hosted models; the sovereignty claim
   is technically true.
 
-**OQ**
-- Provider choice: OpenAI EU (no code change, €0) vs Mistral (cheaper,
-  strongest sovereignty) vs Scaleway (OpenAI-compatible)? **Business
-  decision.**
-- If the embedding model changes, is a re-embed of existing documents in
-  scope?
+**OQ — resolved**
+- Provider: **OpenAI EU data residency.** It is an organisation setting, not a
+  migration — €0, no code change, and `text-embedding-3-small` stays, so the
+  `document_chunks` Chroma collection is untouched and **no re-embed is
+  needed**. Mistral would have been the stronger sovereignty claim (EU company,
+  not merely EU processing location) but changes embedding dimensionality
+  (1024 vs 1536) and therefore requires re-indexing every document. The code
+  already supports Mistral if that becomes a commercial requirement; the work
+  would be the re-embed, not the routing.
+- Re-embed: **not in scope**, because the embedding model did not change.
+
+**Decisions that departed from the bullets above**
+- **The deliverable is a runbook, not code**:
+  `docs/compliance/openai-eu-residency.md`. Enabling residency, zero data
+  retention, the DPA, and — the step most likely to be skipped — verifying the
+  setting actually took effect and filing the evidence.
+- **`EU_SOVEREIGN_MODE` was deliberately not built**, despite Task A3 listing it
+  as shipped. It never existed in code; only in these docs. It is also the wrong
+  shape: sovereignty is not a mode to switch on, and a flag would create a
+  supported way to turn the guarantee off. Groq and Google are already gone from
+  `PROVIDER_REGISTRY`.
+- **What replaced it**: `openrouter` — the one remaining non-EU path, a US
+  broker routing to arbitrary upstream hosts — is **rejected at startup when
+  `ENVIRONMENT=production`** (`validate_eu_providers()` in `api/app/config.py`).
+  It stays available in development, which is why it is in the registry at all:
+  testing against cheap models. This makes "EU only in production" enforced
+  rather than documented.
+- Note the division of labour: the code check constrains *which provider* is
+  called; whether that provider serves from the EU is what the runbook
+  establishes. Neither half is sufficient alone.
 
 **OOS**
 - Self-hosted GPU inference (only if watermarking becomes mandatory).
+- Migration to Mistral (kept viable, not done).
 
 ---
 
-### TASK F2 — Object-level authorization audit + network isolation
+### TASK F2 — Object-level authorization audit + network isolation - DONE
 
 - Closes the "role check ≠ ownership check" gap and exposes DB ports.
 
@@ -539,16 +615,53 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 - A tenant cannot access another tenant's records by guessing IDs; databases
   are unreachable from the public internet.
 
-**OQ**
-- Target production network model — Docker-internal, Hetzner private net, or
-  managed Atlas?
+**OQ — resolved**
+- Network model: **Docker-internal**, via a new `api/docker-compose.prod.yml`
+  plus `docs/compliance/production-network.md`. There was no production artifact
+  to harden — the disabled Hetzner workflow would have deployed the *development*
+  compose file, which publishes Mongo on `0.0.0.0:27017` with no auth and Chroma
+  on `0.0.0.0:8001`. Neither service publishes a host port now; only the API
+  does, bound to `127.0.0.1` behind the reverse proxy.
+
+**Live bugs found and fixed**
+- `GET /users/{user_id}` was `require_employee` with **no `enterprise_id`
+  comparison at all** — a working cross-tenant read of any user by id. Its
+  sibling `DELETE` checked correctly, which is exactly how this kind of gap
+  survives review.
+- `GET /enterprises/{enterprise_id}` ignored its path param and served the
+  caller's own enterprise. Safe, but it answered a question nobody asked: a
+  caller probing other tenants' ids got 200s back and read them as confirmation.
+
+**Decisions that departed from the bullets above**
+- **The refusal is audited, not just 403'd.** `verify_enterprise_access` writes a
+  new `access.cross_tenant_denied` audit action on mismatch, which is precisely
+  the signal Task E1's `cross_tenant_attempt` detector escalates at a threshold
+  of 1. F2 and E1 are one mechanism, and there is an end-to-end test asserting
+  the whole chain: 403 → audit record → incident.
+- The record is filed under the **caller's** `enterprise_id`, not the target's.
+  `chain_id` follows `enterprise_id`, so using the target would scatter one
+  actor's probing across the chains of the tenants they probed, hiding the
+  pattern in the one place it is legible.
+- **The helper takes a `status_code`.** A couple of endpoints (analytics)
+  deliberately answer 404 rather than 403 so ids cannot be enumerated. That is
+  the stronger behaviour and was not flattened to 403 just to share a helper —
+  the audit record is the part that had to be uniform.
+- **Not a full sweep of all 22 resource-id endpoints.** The helper was adopted
+  where checks were inline or missing. Endpoints that already push
+  `enterprise_id` into the service as an explicit argument
+  (`conversation_knowledge`, most of `conversation`) were left alone: that
+  pattern is correct, and rewriting working authorization code is risk without
+  benefit.
 
 **OOS**
 - The vector-retrieval tenant filter (already done in Task A1).
+- **Chroma authentication.** The container is now unreachable from outside the
+  Docker network, which is the material fix, but it still has no auth on the
+  internal network. Flagged in `production-network.md`; worth its own ticket.
 
 ---
 
-### TASK F3 — AI output marking + watermark-detection stub
+### TASK F3 — AI output marking + watermark-detection stub - DONE
 
 - Art. 50(2), applies from **2 Dec 2026**. Metadata marking, not statistical
   watermarking.
@@ -568,7 +681,28 @@ criteria · **End result** = observable outcome · **OQ** = open questions ·
 
 **OQ**
 - None — statistical watermarking is explicitly deferred (requires
-  self-hosted logit access).
+  self-hosted logit access, which the Task F1 hosted-inference decision rules
+  out by design, not by oversight).
+
+**Implementation notes**
+- Half of this was already shipped: `ExportedMessage.ai_generated` existed with
+  a comment naming F3. What was added is the marker on the **stored** message
+  rather than derived from the role at read time, so a transcript stays
+  self-describing once it leaves the system.
+- Reads fall back to the role (`data.get("ai_generated", role == assistant)`) so
+  messages written before F3 export correctly rather than as human-authored.
+  `ChatMessageResponse.ai_generated` defaults to `False`: a missing marker must
+  never be mistaken for a positive one.
+- The stub answers **200 with `implemented: false`**, not 404 or 501. The point
+  is that an interoperability probe gets a truthful, machine-readable
+  description of the marking scheme actually in use, rather than an error it
+  cannot distinguish from a broken deployment. Deliberately unauthenticated —
+  an external conformance checker has no credentials, and it discloses nothing
+  but the policy.
+- The widget's downloaded export leads with a plain-language `ai_disclosure`
+  block. The per-message flag alone is machine-readable but a person opening the
+  file should not have to infer what the key means. Added client-side because it
+  describes the file, not the stored record.
 
 **OOS**
 - Token-sampling watermarking; building against the unfinalised
@@ -587,12 +721,24 @@ above.
   Hostinger, Cloudflare, host) — shrink the list via A3/F1 first.
 - **Privacy policy rewrite** — must match B2 retention + F1 provider + D2/D3
   rights.
-- **Art. 33 breach-notification template** — depends on E1 scope queries.
+- **Art. 33 breach-notification template** — depends on E1 scope queries, which
+  now exist (`GET /security-incidents/{id}/scope`). Unblocked; still unwritten.
 - **Consent-records retention policy** — pairs with D1.
-- **Account settings:** OpenAI EU residency + zero-retention; Supabase EU
-  region; set `FERNET_KEY` everywhere.
-- **Org:** name the person who owns the 72h clock and receives E1 alerts;
-  decide retention numbers (B2) and chat legal basis (D1).
+- **Account settings:** OpenAI EU residency + zero-retention — step-by-step
+  runbook now at `docs/compliance/openai-eu-residency.md`; Supabase EU region;
+  set `FERNET_KEY` everywhere.
+- **Production host setup** — runbook at
+  `docs/compliance/production-network.md`: apply `docker-compose.prod.yml`,
+  create the Mongo root/app/audit users, verify from off-host that 27017 and
+  8001 are actually closed.
+- **Alert channel** — create the Slack/Discord webhook and set
+  `SECURITY_ALERT_WEBHOOK_URL`. Until then E1 records incidents but notifies
+  nobody (`alert_delivered: false`). See
+  `docs/compliance/incident-response.md`.
+- **Org:** ⚠️ **name the person who owns the 72h clock and receives E1 alerts.**
+  This is now the single blocking item for Epic E — Art. 33's deadline runs from
+  awareness, and a channel nobody owns creates awareness without response.
+  Decide retention numbers (B2) and chat legal basis (D1).
 
 ---
 

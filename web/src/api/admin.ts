@@ -13,6 +13,24 @@ import type {
 
 export const ADMIN_TOKEN_KEY = 'admin_access_token';
 
+/**
+ * Whether breach alerts can reach a human. Never carries the webhook URL —
+ * it is a credential, and anyone holding it can post into the channel.
+ */
+export interface AlertingStatus {
+  configured: boolean;
+  channel: string;
+  cooldown_seconds: number;
+  thresholds: Record<string, number>;
+  working_hours: string;
+  timezone: string;
+}
+
+export interface AlertTestResult {
+  delivered: boolean;
+  detail: string;
+}
+
 interface AdminFetchOptions extends RequestInit {
   timeout?: number;
   skipAuth?: boolean;
@@ -114,4 +132,12 @@ export const adminApi = {
 
   revokeSignupCode: (id: string) =>
     adminFetch<void>(`/signup-codes/${id}`, { method: 'DELETE' }),
+
+  // Task E1. Deployment-level, so platform-admin rather than tenant-owner: the
+  // webhook alerts the EuroBot operations team, and a tenant owner has no way
+  // to act on it.
+  getAlertingStatus: () => adminFetch<AlertingStatus>('/security/alerting'),
+
+  sendTestAlert: () =>
+    adminFetch<AlertTestResult>('/security/alerting/test', { method: 'POST' }),
 };

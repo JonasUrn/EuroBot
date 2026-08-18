@@ -9,8 +9,7 @@ import { OverviewView } from './OverviewView';
 import { KnowledgeView } from './KnowledgeView';
 import { OrgConversationsView } from './OrgConversationsView';
 import { UsersView } from './UsersView';
-import { OrgSettingsView } from './OrgSettingsView';
-import { WidgetSettingsView } from './WidgetSettingsView';
+import { SettingsView, type SettingsTab } from './SettingsView';
 
 export type AdminView =
   | 'overview'
@@ -109,7 +108,28 @@ export function AdminDashboard() {
   const { logout, user } = useAuth();
   const [companyTitle, setCompanyTitle] = useState('');
   const [activeView, setActiveView] = useState<AdminView>('overview');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [waitingCount, setWaitingCount] = useState(0);
+
+  /**
+   * `install` and `settings` are two doors into one page. Both resolve to the
+   * `settings` view with a different tab preselected, so `activeView` never
+   * holds `install` — which keeps the tab the single source of truth and stops
+   * switching tabs from fighting the sidebar.
+   */
+  const navigate = (key: AdminView) => {
+    if (key === 'install') {
+      setSettingsTab('widget');
+      setActiveView('settings');
+      return;
+    }
+    if (key === 'settings') {
+      setSettingsTab('general');
+      setActiveView('settings');
+      return;
+    }
+    setActiveView(key);
+  };
 
   const workspaceTitle = companyTitle.trim() || 'Your workspace';
 
@@ -163,13 +183,24 @@ export function AdminDashboard() {
     };
   }, [user?.enterprise_id]);
 
+  /** Both settings doors highlight by tab, since neither owns `activeView`. */
+  const isNavActive = (key: AdminView) => {
+    if (key === 'install') {
+      return activeView === 'settings' && settingsTab === 'widget';
+    }
+    if (key === 'settings') {
+      return activeView === 'settings' && settingsTab !== 'widget';
+    }
+    return activeView === key;
+  };
+
   const renderNavButton = (item: NavItem) => {
-    const isActive = activeView === item.key;
+    const isActive = isNavActive(item.key);
     return (
       <button
         key={item.key}
         type="button"
-        onClick={() => setActiveView(item.key)}
+        onClick={() => navigate(item.key)}
         className={cn(
           'flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2.5 text-left text-[13.5px] font-semibold transition-colors',
           isActive
@@ -196,17 +227,16 @@ export function AdminDashboard() {
         return <KnowledgeView />;
       case 'team':
         return <UsersView />;
-      case 'install':
-        return <WidgetSettingsView />;
       case 'settings':
         return (
-          <OrgSettingsView
-            onOpenInstall={() => setActiveView('install')}
+          <SettingsView
+            activeTab={settingsTab}
+            onTabChange={setSettingsTab}
             onOpenTeam={() => setActiveView('team')}
           />
         );
       default:
-        return <OverviewView onNavigate={setActiveView} />;
+        return <OverviewView onNavigate={navigate} />;
     }
   };
 
@@ -317,17 +347,17 @@ export function AdminDashboard() {
 
         <nav className="flex shrink-0 border-t border-[var(--border-soft)] bg-[var(--bg-raised)] px-2 pt-2.5 pb-4 md:hidden">
           {MOBILE_NAV.map((item) => {
-            // Install and Team have no tab of their own on mobile; they are
-            // reached from inside Settings.
+            // Team has no tab of its own on mobile; it is reached from inside
+            // Settings. Install is now a Settings tab, so it needs no special
+            // case here.
             const isActive =
               activeView === item.key ||
-              (item.key === 'settings' &&
-                (activeView === 'install' || activeView === 'team'));
+              (item.key === 'settings' && activeView === 'team');
             return (
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveView(item.key)}
+                onClick={() => navigate(item.key)}
                 className={cn(
                   'flex flex-1 cursor-pointer flex-col items-center gap-1 p-1.5',
                   isActive ? 'text-[var(--fg)]' : 'text-[#A9A29A]'

@@ -216,6 +216,7 @@ class ChatMessageService:
                 "total_tokens": message_response.total_tokens,
                 "model_provider": message_response.model_provider,
                 "model_name": message_response.model_name,
+                "ai_generated": message_response.ai_generated,
                 "created_at": message_response.created_at.isoformat(),
             },
             conversation_id,
@@ -765,6 +766,11 @@ class ChatMessageService:
             "model_name": (
                 config["model_name"] if role == MessageRole.ASSISTANT else None
             ),
+            # AI Act Art. 50(2). Stored on the message rather than derived from
+            # the role at read time, so a transcript stays self-describing once
+            # it leaves the system -- an exported or forwarded record carries its
+            # own marking without needing our role taxonomy to interpret it.
+            "ai_generated": role == MessageRole.ASSISTANT,
             "sources": [source.model_dump(mode="json") for source in sources or []],
             "created_at": now,
         }
@@ -1187,6 +1193,12 @@ class ChatMessageService:
             total_tokens=data.get("total_tokens"),
             model_provider=data.get("model_provider"),
             model_name=data.get("model_name"),
+            # Falls back to the role for messages stored before Task F3, so
+            # historical transcripts are marked correctly rather than reading as
+            # human-authored.
+            ai_generated=data.get(
+                "ai_generated", data["role"] == MessageRole.ASSISTANT.value
+            ),
             sources=sources,
             created_at=data["created_at"],
         )

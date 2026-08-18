@@ -1,0 +1,109 @@
+# Production stack for the EuroBot API (Task F2).
+#
+# Run from this directory:
+#   cd api && docker compose -f docker-compose.prod.yml up -d
+#
+# Differences from docker-compose.yml that matter, and why:
+#
+#   * Mongo and Chroma publish NO host ports. In the dev file they are bound to
+#     0.0.0.0, which on a VPS means the whole internet. Here they are reachable
+#     only from the `internal` Docker network, so the databases cannot be
+#     connected to from outside the host at all.
+#   * Mongo runs with --auth. Credentials come from the environment; there are
+#     no defaults on purpose, so a missing secret fails loudly at boot instead of
+#     silently starting an open database.
+#   * No source bind mount and no --reload: the image is the artifact.
+#
+# Setup steps (creating the users, the firewall, verifying the ports are shut)
+# are in docs/compliance/production-network.md. This file alone does not make the
+# host safe -- Docker publishes ports by punching through the host firewall, so
+# the doc's verification step is not optional.
+name: eurobot
+
+services:
+  api:
+    image: ${API_IMAGE:-eurobot-api:latest}
+    restart: unless-stopped
+    # The only service exposed to the host. Bound to 127.0.0.1 so the reverse
+    # proxy (which terminates TLS) is the sole way in; binding 0.0.0.0 here
+    # would publish plain HTTP alongside it.
+    ports:
+      - "127.0.0.1:8000:80"
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      # Enables the Task F1 provider guard and the mandatory-secret checks in
+      # validate_startup_config(). Must be exactly "production".
+      - ENVIRONMENT=production
+      - MONGODB_URI=mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${DATABASE_NAME}?authSource=admin
+      # Separate, more restricted credential. In production this user holds only
+      # insert + find on audit_log, which is what makes the audit log
+      # append-only in a way application code cannot bypass.
+      # See docs/ops/audit-log-mongo-roles.md.
+      - MONGODB_AUDIT_URI=mongodb://${MONGO_AUDIT_USERNAME}:${MONGO_AUDIT_PASSWORD}@mongo:27017/${AUDIT_DATABASE_NAME}?authSource=admin
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+    networks:
+      - internal
+    depends_on:
+      mongo:
+        condition: service_healthy
+      chroma:
+        condition: service_started
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--auth"]
+    # No `ports:`. This is the change that closes 27017 to the internet.
+    expose:
+      - "27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USERNAME}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config_data:/data/configdb
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "-u",
+          "${MONGO_ROOT_USERNAME}",
+          "-p",
+          "${MONGO_ROOT_PASSWORD}",
+          "--authenticationDatabase",
+          "admin",
+          "--eval",
+          "db.adminCommand('ping').ok",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  chroma:
+    image: chromadb/chroma:latest
+    restart: unless-stopped
+    # No `ports:` here either. Chroma has no auth by default, so an exposed port
+    # is an unauthenticated read/write handle on every tenant's vectors.
+    expose:
+      - "8000"
+    volumes:
+      - chroma_data:/data
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  mongo_config_data:
+  chroma_data:

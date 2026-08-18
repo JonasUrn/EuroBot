@@ -18,6 +18,7 @@ from app.api.audit.models import (
     AuditStatus,
 )
 from app.api.audit.repository import AuditRepository
+from app.api.security.service import SecurityIncidentService
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,15 @@ def compute_hash(
 
 
 class AuditService:
-    def __init__(self, repository: Annotated[AuditRepository, Depends()]):
+    def __init__(
+        self,
+        repository: Annotated[AuditRepository, Depends()],
+        security: Annotated[SecurityIncidentService, Depends()] = None,
+    ):
         self.repository = repository
+        # Optional and defaulted so `AuditService(AuditRepository(db))` keeps
+        # working for the tests that construct it directly.
+        self.security = security
 
     async def record(
         self,
@@ -141,6 +149,7 @@ class AuditService:
 
             try:
                 await self.repository.insert(record)
+                await self._detect(record)
                 return record
             except DuplicateKeyError as error:
                 # Another writer took this seq. Re-read the tip and rebuild.
@@ -150,6 +159,29 @@ class AuditService:
             f"Could not append audit record after {MAX_INSERT_ATTEMPTS} attempts "
             f"for chain {chain_id}"
         ) from last_error
+
+    async def _detect(self, record: AuditRecord) -> None:
+        """
+        Feed the appended record to Task E1's anomaly detectors.
+
+        Hooked here rather than at the ~15 call sites because this is the one
+        place every audited event passes through, including `record_safe`.
+
+        Errors are swallowed on purpose. `record` (as opposed to `record_safe`)
+        is used on the deletion paths precisely so a failure aborts the request,
+        and letting a detector bug propagate would turn "we could not evaluate an
+        alerting heuristic" into "the user's erasure request failed".
+        """
+        if self.security is None:
+            return
+        try:
+            await self.security.evaluate(record)
+        except Exception as error:
+            logger.error(
+                "Anomaly detection failed for action %s: %s",
+                record.action,
+                type(error).__name__,
+            )
 
     async def record_safe(self, **kwargs) -> None:
         """

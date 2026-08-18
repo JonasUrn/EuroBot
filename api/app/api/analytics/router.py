@@ -9,7 +9,9 @@ from app.api.analytics.models import (
     EmployeeSummary,
 )
 from app.api.analytics.repository import AnalyticsRepository
-from app.api.auth.dependencies import require_employee
+from app.api.audit.models import AuditResourceType
+from app.api.audit.service import AuditService
+from app.api.auth.dependencies import require_employee, verify_enterprise_access
 from app.api.user.models import UserResponse
 from app.api.user.service import UserService
 
@@ -52,11 +54,24 @@ async def get_employee_analytics(
     repo: Annotated[AnalyticsRepository, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
     user_service: Annotated[UserService, Depends()],
+    audit: Annotated[AuditService, Depends()],
     days: int = Query(default=30, ge=1, le=365),
 ) -> EmployeeDetailResponse:
     employee = await user_service.get_by_id(employee_id)
-    if not employee or employee.enterprise_id != current_user.enterprise_id:
+    if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
+    # Answers 404 rather than 403 so an id that belongs to another tenant is
+    # indistinguishable from one that does not exist. The refusal is still
+    # audited as a cross-tenant attempt.
+    await verify_enterprise_access(
+        resource_enterprise_id=employee.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.USER,
+        resource_id=employee_id,
+        status_code=404,
+        detail="Employee not found",
+    )
 
     by_day = await repo.get_employee_detail(
         current_user.enterprise_id, employee_id, days

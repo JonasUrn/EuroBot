@@ -2,7 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from app.api.auth.dependencies import require_authenticated, require_employee
+from app.api.audit.models import AuditResourceType
+from app.api.audit.service import AuditService
+from app.api.auth.dependencies import (
+    require_authenticated,
+    require_employee,
+    verify_enterprise_access,
+)
 from app.api.infrastructure.email_invites.service import EmailInviteService
 from app.api.infrastructure.rate_limit import data_rights_rate_limiter
 from app.api.user.data_rights_models import (
@@ -112,10 +118,18 @@ async def get_user(
     user_id: str,
     service: Annotated[UserService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
+    audit: Annotated[AuditService, Depends()],
 ) -> UserResponse:
     user = await service.get_by_id(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    await verify_enterprise_access(
+        resource_enterprise_id=user.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.USER,
+        resource_id=user_id,
+    )
     return user
 
 
@@ -124,12 +138,18 @@ async def delete_user(
     user_id: str,
     service: Annotated[UserService, Depends()],
     current_user: Annotated[UserResponse, Depends(require_employee)],
+    audit: Annotated[AuditService, Depends()],
 ) -> Response:
     user = await service.get_by_id(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    if user.enterprise_id != current_user.enterprise_id:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    await verify_enterprise_access(
+        resource_enterprise_id=user.enterprise_id,
+        current_user=current_user,
+        audit=audit,
+        resource_type=AuditResourceType.USER,
+        resource_id=user_id,
+    )
     if user.role == UserRole.OWNER:
         raise HTTPException(status_code=403, detail="Cannot delete the owner")
     await service.delete(user_id)

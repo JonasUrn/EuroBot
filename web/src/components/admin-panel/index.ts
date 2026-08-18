@@ -6,3 +6,4 @@ export { DeleteEnterpriseDialog } from './DeleteEnterpriseDialog';
 export { SignupCodesTable } from './SignupCodesTable';
 export { CreateSignupCodeDialog } from './CreateSignupCodeDialog';
 export { SignupCodeRevealCard } from './SignupCodeRevealCard';
+export { SecurityAlertingCard } from './SecurityAlertingCard';
