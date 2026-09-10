@@ -19,3 +19,10 @@ build
 .dockerignore
 Dockerfile
 docker-compose.yml
+docker-compose.prod.yml
+docker-compose.*.yml
+example.env
+tests
+scripts
+production.env.example
+Caddyfile

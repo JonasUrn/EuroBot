@@ -43,10 +43,32 @@ The script creates the indexes first, then the role, then the user — in that
 order, because `eurobot_audit` cannot create indexes afterwards (`createIndex`
 is not one of its two granted actions).
 
-Then set, in the API environment:
+The user is created in `admin`, not in the audit database, because every
+connection string here authenticates with `authSource=admin`. The role it holds
+is still defined on the audit database and still grants only `find` and
+`insert`.
+
+Create the main application user the same way:
+
+```javascript
+db.getSiblingDB("admin").createUser({
+  user: "eurobot_app",
+  pwd: "<generated password>",
+  roles: [{ role: "readWrite", db: "cs_support_bot" }],
+});
+```
+
+On the self-hosted Compose stack the connection strings are built by
+`docker-compose.prod.yml` from `MONGO_APP_USERNAME` / `MONGO_APP_PASSWORD` and
+`MONGO_AUDIT_USERNAME` / `MONGO_AUDIT_PASSWORD`, so the usernames in `.env` must
+match the ones created here. Passwords go into the URI without
+percent-encoding, so use only characters that are safe there --
+`python -c "import secrets; print(secrets.token_urlsafe(32))"` is a good source.
+
+On Atlas, set the URIs yourself:
 
 ```
-MONGODB_AUDIT_URI=mongodb+srv://eurobot_audit:<password>@<cluster>/?retryWrites=true&w=majority
+MONGODB_AUDIT_URI=mongodb+srv://eurobot_audit:<password>@<cluster>/?retryWrites=true&w=majority&authSource=admin
 AUDIT_DATABASE_NAME=cs_support_bot_audit
 ```
 

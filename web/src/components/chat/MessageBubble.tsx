@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/cn';
+import { isHandoffProposal } from '@/lib/handoff';
 import { Avatar } from '@/components/ui';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import ReactMarkdown from 'react-markdown';
@@ -37,10 +38,7 @@ export function MessageBubble({
   // Show thinking indicator when streaming but no content yet
   const showThinking = isStreaming && isAssistant && !message.content.trim();
 
-  const isHandoffProposal =
-    isAssistant &&
-    (message.response_type === 'not_answered' ||
-      message.answer_type === 'handoff_proposal');
+  const showHandoffProposal = isAssistant && isHandoffProposal(message);
 
   // The customer's messages always sit on the right — on the agent surface
   // that is the other party, which is what the design shows.
@@ -208,7 +206,7 @@ export function MessageBubble({
                 minute: '2-digit',
               })}
             </span>
-            {isHandoffProposal && (
+            {showHandoffProposal && (
               <span className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--fg-faint)]">
                 <svg
                   viewBox="0 0 24 24"

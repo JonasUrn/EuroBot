@@ -1,22 +1,16 @@
-# ============================================================================
-# DISABLED - see .github/workflows/README.md
-#
-# Every job below is gated with `if: false` and the automatic triggers have been
-# replaced with workflow_dispatch. Nothing in this file runs, including manual
-# dispatches (the job is skipped).
-#
-# Original triggers:
-#   on:
-#     push:         { branches: ["**"] }
-#     pull_request: { branches: [main] }
-#     workflow_dispatch:
-#
-# To re-enable: restore the block above and delete the `if: false` line.
-# Monorepo paths (working-directory, path filters) are already correct.
-# ============================================================================
 name: API Tests
 
 on:
+  push:
+    branches: ["**"]
+    paths:
+      - "api/**"
+      - ".github/workflows/api-test.yml"
+  pull_request:
+    paths:
+      - "api/**"
+      - ".github/workflows/api-test.yml"
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -25,7 +19,6 @@ defaults:
 
 jobs:
   test:
-    if: false
     runs-on: ubuntu-latest
     services:
       mongo:

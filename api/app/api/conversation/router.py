@@ -38,6 +38,9 @@ from app.api.conversation.conversation_service import ConversationService
 from app.api.conversation.enterprise_events_manager import (
     manager as enterprise_events_manager,
 )
+from app.api.conversation.user_events_manager import (
+    manager as user_events_manager,
+)
 from app.api.conversation.websocket_manager import manager
 from app.api.enterprise.service import EnterpriseService
 from app.api.infrastructure.rate_limit import anonymous_message_rate_limiter
@@ -589,6 +592,10 @@ async def organization_websocket_endpoint(
         return
 
     enterprise_events_manager.connect(websocket, user.enterprise_id)
+    # Same socket, second channel. Enterprise-wide events (conversation
+    # upserts, assignment changes) go to the first; anything addressed to one
+    # person goes to the second, so it is never delivered to their colleagues.
+    user_events_manager.connect(websocket, user.id)
     await websocket.send_json({"type": "connected"})
 
     try:
@@ -596,7 +603,9 @@ async def organization_websocket_endpoint(
             await websocket.receive_text()
     except WebSocketDisconnect:
         enterprise_events_manager.disconnect(websocket, user.enterprise_id)
+        user_events_manager.disconnect(websocket, user.id)
         return
     except Exception:
         enterprise_events_manager.disconnect(websocket, user.enterprise_id)
+        user_events_manager.disconnect(websocket, user.id)
         return

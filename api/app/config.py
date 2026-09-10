@@ -44,7 +44,7 @@ VALUES = {
     "port": int(os.getenv("PORT", "8000")),
     "environment": ENVIRONMENT,
     "model_provider": os.getenv("MODEL_PROVIDER", "openai"),
-    "model_name": os.getenv("MODEL_NAME", "gpt-5.4-nano-2026-03-17"),
+    "model_name": os.getenv("MODEL_NAME", "gpt-4o-mini"),
     "model_api_key": os.getenv("MODEL_API_KEY", ""),
     "temperature": float(os.getenv("TEMPERATURE", "0.1")),
     "max_tokens": int(os.getenv("MAX_TOKENS", "1024")),
@@ -55,7 +55,6 @@ VALUES = {
     "embedding_provider": os.getenv("EMBEDDING_PROVIDER", "openai"),
     "embedding_model": os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
     "embedding_api_key": os.getenv("EMBEDDING_API_KEY", os.getenv("MODEL_API_KEY", "")),
-    "mongodb_vector_uri": os.getenv("MONGODB_VECTOR_URI", ""),
     "chroma_host": os.getenv("CHROMA_HOST", "127.0.0.1"),
     "chroma_port": int(os.getenv("CHROMA_PORT", "8000")),
     "chroma_ssl": os.getenv("CHROMA_SSL", "false"),
@@ -80,13 +79,6 @@ VALUES = {
         if ENVIRONMENT == "test"
         else "cs_support_bot_audit",
     ),
-    "mongodb_vector_database_name": os.getenv(
-        "MONGODB_VECTOR_DATABASE_NAME", "cs_support_bot_vector"
-    ),
-    "mongodb_vector_collection_name": os.getenv(
-        "MONGODB_VECTOR_COLLECTION_NAME", "document_chunks"
-    ),
-    "mongodb_vector_index_name": os.getenv("MONGODB_VECTOR_INDEX_NAME", "vector_index"),
     "jwt_secret_key": os.getenv(
         "JWT_SECRET_KEY", "change-this-secret-key-in-production"
     ),
@@ -164,12 +156,12 @@ VALUES = {
     ),
     # Window in which a confirmation token issued for an erasure stays valid.
     "erasure_token_ttl_seconds": int(os.getenv("ERASURE_TOKEN_TTL_SECONDS", "300")),
-    "gpt_5_4_nano_input_per_1m_usd": float(
-        os.getenv("GPT_5_4_NANO_INPUT_PER_1M_USD", "0.22")
-    ),
-    "gpt_5_4_nano_output_per_1m_usd": float(
-        os.getenv("GPT_5_4_NANO_OUTPUT_PER_1M_USD", "1.4")
-    ),
+    # Price applied to any provider:model pair with no entry in
+    # cost_calculator.REPLY_PRICING. Deliberately pessimistic: an unpriced model
+    # should overstate its cost and trip the spend cap early rather than run
+    # free until someone notices the invoice.
+    "fallback_input_per_1m_usd": float(os.getenv("FALLBACK_INPUT_PER_1M_USD", "0.22")),
+    "fallback_output_per_1m_usd": float(os.getenv("FALLBACK_OUTPUT_PER_1M_USD", "1.4")),
     "cors_origins": _build_cors_origins(
         os.getenv("CORS_ORIGINS", ""),
         FRONTEND_BASE_URL,
@@ -177,7 +169,7 @@ VALUES = {
     "frontend_base_url": FRONTEND_BASE_URL,
     "email_delivery_mode": os.getenv("EMAIL_DELIVERY_MODE", "smtp"),
     "smtp_host": os.getenv("SMTP_HOST", "smtp.hostinger.com"),
-    "smtp_port": int(os.getenv("SMTP_PORT", "465")),
+    "smtp_port": int(os.getenv("SMTP_PORT", "587")),
     "smtp_username": os.getenv("SMTP_USERNAME", ""),
     "smtp_password": os.getenv("SMTP_PASSWORD", ""),
     "smtp_from_email": os.getenv("SMTP_FROM_EMAIL", ""),

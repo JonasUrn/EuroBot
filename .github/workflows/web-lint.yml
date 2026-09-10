@@ -1,21 +1,16 @@
-# ============================================================================
-# DISABLED - see .github/workflows/README.md
-#
-# Original triggers:
-#   on:
-#     push:         { branches: [main] }
-#     pull_request: { branches: [main] }
-#
-# To re-enable: restore the block above and delete the `if: false` line.
-#
-# Two monorepo fixes already applied: `working-directory: web`, and
-# `cache-dependency-path` now points at web/package-lock.json. When re-enabling,
-# add `paths: [web/**]` to the triggers - this workflow previously had no path
-# filter at all and would fire on backend-only commits.
-# ============================================================================
 name: Web Lint
 
 on:
+  push:
+    branches: ["**"]
+    paths:
+      - "web/**"
+      - ".github/workflows/web-lint.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-lint.yml"
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -24,7 +19,6 @@ defaults:
 
 jobs:
   lint:
-    if: false
     name: ESLint and Prettier
     runs-on: ubuntu-latest
 

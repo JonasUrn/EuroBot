@@ -13,6 +13,7 @@ import { useConversations } from '@/hooks/useConversations';
 import { useMessages } from '@/hooks/useMessages';
 import { useSendMessage } from '@/hooks/useSendMessage';
 import { conversationsApi, orgSettingsApi } from '@/api';
+import { isHandoffProposal } from '@/lib/handoff';
 import type { Conversation, ChatMessage } from '@/types';
 import type { OrgSettingsPublic } from '@/api';
 
@@ -137,10 +138,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         response_type: message.response_type,
         answer_type: message.answer_type ?? undefined,
       });
-      const isHandoffProposal =
-        message.response_type === 'not_answered' ||
-        message.answer_type === 'handoff_proposal';
-      if (isHandoffProposal && message.conversation_id) {
+      if (isHandoffProposal(message) && message.conversation_id) {
         setHandoffProposals((prev) => ({
           ...prev,
           [message.conversation_id]: true,
@@ -149,6 +147,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       // Refresh conversation to get updated title (set by backend after first response)
       if (message.conversation_id) {
         refreshConversation(message.conversation_id);
+      }
+    },
+    // AI-only mode appends a fallback notice after the reply, as a second
+    // assistant message. It is a new bubble, not an edit to the one that just
+    // finished streaming.
+    onExtraMessage: (message) => {
+      if (!message.content) return;
+      addMessage(message);
+      if (isHandoffProposal(message) && message.conversation_id) {
+        setHandoffProposals((prev) => ({
+          ...prev,
+          [message.conversation_id]: true,
+        }));
       }
     },
     onError: (error) => {

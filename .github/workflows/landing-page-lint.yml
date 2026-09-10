@@ -1,19 +1,16 @@
-# ============================================================================
-# DISABLED - see .github/workflows/README.md
-#
-# NEW in the monorepo: CS-bot-landing-page had no CI at all. This mirrors
-# web-lint.yml so the landing page is covered the moment pipelines are turned
-# back on. It has never actually run - expect to iterate on it once enabled.
-#
-# To enable, replace the triggers with:
-#   on:
-#     push:         { branches: [main], paths: [landing-page/**] }
-#     pull_request: { branches: [main], paths: [landing-page/**] }
-# and delete the `if: false` line.
-# ============================================================================
 name: Landing Page Lint
 
 on:
+  push:
+    branches: ["**"]
+    paths:
+      - "landing-page/**"
+      - ".github/workflows/landing-page-lint.yml"
+  pull_request:
+    paths:
+      - "landing-page/**"
+      - ".github/workflows/landing-page-lint.yml"
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -22,7 +19,6 @@ defaults:
 
 jobs:
   lint:
-    if: false
     name: ESLint and Prettier
     runs-on: ubuntu-latest
 
