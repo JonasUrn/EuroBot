@@ -56,14 +56,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Normalize registry namespace
+        id: registry
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "owner=${OWNER,,}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+            ghcr.io/${{ steps.registry.outputs.owner }}/${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/${{ steps.registry.outputs.owner }}/${{ matrix.image }}:latest
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
           build-args: |
@@ -75,14 +81,29 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      packages: read
 
     steps:
+      - uses: actions/checkout@v5
+
+      - name: Copy deployment configuration
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: ${{ secrets.HETZNER_USER }}
+          key: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          source: "api/docker-compose.prod.yml,api/Caddyfile"
+          target: ${{ secrets.HETZNER_DEPLOY_PATH }}
+          strip_components: 1
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
           DEPLOY_PATH: ${{ secrets.HETZNER_DEPLOY_PATH }}
           GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
           SHA: ${{ github.sha }}
         with:
@@ -96,13 +117,19 @@ jobs:
 
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 
+            OWNER=$(printf "%s" "$OWNER" | tr "[:upper:]" "[:lower:]")
+            trap 'docker logout ghcr.io >/dev/null 2>&1' EXIT
             export API_IMAGE="ghcr.io/$OWNER/eurobot-api:$SHA"
             export WEB_IMAGE="ghcr.io/$OWNER/eurobot-web:$SHA"
             export LANDING_IMAGE="ghcr.io/$OWNER/eurobot-landing:$SHA"
 
-            docker compose -f docker-compose.prod.yml pull
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
-            docker compose -f docker-compose.prod.yml ps
+            umask 077
+            printf "API_IMAGE=%s\nWEB_IMAGE=%s\nLANDING_IMAGE=%s\n" "$API_IMAGE" "$WEB_IMAGE" "$LANDING_IMAGE" > images.candidate.env
 
-            docker image prune -f
+            docker compose --env-file .env --env-file images.candidate.env -f docker-compose.prod.yml pull
+            test ! -f images.env || cp images.env images.previous.env
+            mv images.candidate.env images.env
+            docker compose --env-file .env --env-file images.env -f docker-compose.prod.yml up -d --wait --wait-timeout 180 --remove-orphans
+            docker compose --env-file .env --env-file images.env -f docker-compose.prod.yml ps
+
             docker logout ghcr.io
