@@ -69,7 +69,7 @@ export function useSendMessage({
             const finalMessage: ChatMessage = {
               id: crypto.randomUUID(),
               conversation_id: resolvedConversationId,
-              enterprise_id: 'test-enterprise',
+              enterprise_id: '',
               role: 'assistant',
               content: finalContent,
               response_type: chunk.response_type ?? null,
