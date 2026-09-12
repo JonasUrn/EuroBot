@@ -78,7 +78,9 @@ export function DocumentList({
       await deleteDocument(id);
     } catch (err) {
       setDeleteError(
-        err instanceof Error ? err.message : 'That document could not be removed.'
+        err instanceof Error
+          ? err.message
+          : 'That document could not be removed.'
       );
     } finally {
       setDeletingId(null);
@@ -151,7 +153,10 @@ export function DocumentList({
                     {formatUploadedAt(doc.uploaded_at)}
                   </p>
                 </div>
-                <Badge variant={doc.enterprise_level ? 'sage' : 'neutral'} size="sm">
+                <Badge
+                  variant={doc.enterprise_level ? 'sage' : 'neutral'}
+                  size="sm"
+                >
                   {doc.enterprise_level ? 'Everyone' : 'Just me'}
                 </Badge>
                 <button

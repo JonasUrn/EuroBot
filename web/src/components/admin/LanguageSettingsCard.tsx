@@ -63,10 +63,7 @@ export function LanguageSettingsCard({ canEdit }: LanguageSettingsCardProps) {
         setMode(settings.escalation_mode);
         setFallbacks(settings.fallback_messages ?? {});
         setSavedSnapshot(
-          snapshot(
-            settings.escalation_mode,
-            settings.fallback_messages ?? {}
-          )
+          snapshot(settings.escalation_mode, settings.fallback_messages ?? {})
         );
       })
       .catch((err) => {
@@ -222,9 +219,7 @@ export function LanguageSettingsCard({ canEdit }: LanguageSettingsCardProps) {
             id="escalation-mode"
             value={mode}
             disabled={!canEdit}
-            onChange={(event) =>
-              setMode(event.target.value as EscalationMode)
-            }
+            onChange={(event) => setMode(event.target.value as EscalationMode)}
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[13px]"
           >
             <option value="human_handoff">Offer to connect a person</option>
@@ -287,9 +282,7 @@ export function LanguageSettingsCard({ canEdit }: LanguageSettingsCardProps) {
             <Button
               type="submit"
               isLoading={isSubmitting}
-              disabled={
-                isSubmitting || !isDirty || missingFallbacks.length > 0
-              }
+              disabled={isSubmitting || !isDirty || missingFallbacks.length > 0}
             >
               Save changes
             </Button>

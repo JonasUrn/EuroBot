@@ -79,7 +79,9 @@ export function MessageInput({
             rows={1}
             className={cn(
               'max-h-[120px] flex-1 resize-none border-0 bg-transparent py-2 leading-[1.55] outline-none placeholder:text-[var(--fg-faint)]',
-              compact ? 'min-h-[30px] text-[13px]' : 'min-h-[38px] text-[13.5px]'
+              compact
+                ? 'min-h-[30px] text-[13px]'
+                : 'min-h-[38px] text-[13.5px]'
             )}
           />
           <IconButton

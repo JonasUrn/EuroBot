@@ -71,7 +71,9 @@ export function UsersView() {
       setUsers(data);
     } catch (err) {
       setFetchError(
-        err instanceof Error ? err.message : 'The team list could not be loaded.'
+        err instanceof Error
+          ? err.message
+          : 'The team list could not be loaded.'
       );
     } finally {
       setIsLoading(false);

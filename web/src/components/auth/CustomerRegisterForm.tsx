@@ -80,7 +80,10 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
         )}
 
         <div>
-          <label htmlFor="email" className="mb-1.5 block text-[12.5px] font-semibold">
+          <label
+            htmlFor="email"
+            className="mb-1.5 block text-[12.5px] font-semibold"
+          >
             Email
           </label>
           <Input
@@ -113,7 +116,10 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
         </label>
 
         <div>
-          <label htmlFor="password" className="mb-1.5 block text-[12.5px] font-semibold">
+          <label
+            htmlFor="password"
+            className="mb-1.5 block text-[12.5px] font-semibold"
+          >
             Password
           </label>
           <Input
@@ -146,10 +152,7 @@ export function CustomerRegisterForm({ orgId }: CustomerRegisterFormProps) {
         {!orgId && (
           <p>
             Registering a company instead?{' '}
-            <Link
-              href="/register"
-              className="font-semibold"
-            >
+            <Link href="/register" className="font-semibold">
               Company registration
             </Link>
           </p>

@@ -34,7 +34,10 @@ function presenceLine(status: string | undefined, orgName: string) {
         text: `Someone from ${orgName} is in this chat`,
       };
     case 'closed':
-      return { state: 'offline' as const, text: 'This conversation is resolved' };
+      return {
+        state: 'offline' as const,
+        text: 'This conversation is resolved',
+      };
     default:
       return { state: 'online' as const, text: 'The assistant is answering' };
   }
@@ -145,8 +148,7 @@ export function ChatWindow({ onNewChat, compact = false }: ChatWindowProps) {
   );
 
   const status = wsStatus ?? activeConversation?.status;
-  const inputDisabled =
-    isStreaming || status === 'open' || status === 'closed';
+  const inputDisabled = isStreaming || status === 'open' || status === 'closed';
   const inputStatusMessage = getInputPlaceholder(isStreaming, status);
 
   const orgName = activeConversation
