@@ -57,7 +57,9 @@ export function DOCXViewer({ fileData }: DOCXViewerProps) {
   if (error) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-[var(--clay-deep)]">Failed to load document: {error}</p>
+        <p className="text-[var(--clay-deep)]">
+          Failed to load document: {error}
+        </p>
       </div>
     );
   }

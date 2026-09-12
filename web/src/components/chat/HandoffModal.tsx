@@ -40,10 +40,7 @@ export function HandoffModal({
             </svg>
           </div>
           <div className="min-w-0 flex-1">
-            <h2
-              id="handoff-modal-title"
-              className="text-[14px] font-semibold"
-            >
+            <h2 id="handoff-modal-title" className="text-[14px] font-semibold">
               Bring in a person?
             </h2>
             <p className="mt-1.5 text-[13px] leading-[1.6] text-[var(--fg-muted)]">

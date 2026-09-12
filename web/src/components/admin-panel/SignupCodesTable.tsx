@@ -10,7 +10,8 @@ interface SignupCodesTableProps {
   onRevoke: (id: string) => Promise<void>;
 }
 
-const COLUMNS = 'grid-cols-[minmax(0,1fr)_110px_150px_150px_minmax(0,1fr)_96px]';
+const COLUMNS =
+  'grid-cols-[minmax(0,1fr)_110px_150px_150px_minmax(0,1fr)_96px]';
 
 function formatDateTime(iso: string | null): string {
   if (!iso) return '—';

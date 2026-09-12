@@ -251,7 +251,9 @@ export function UserSettingsPopover({
       </div>
 
       {error && (
-        <p className={isWidget ? 'widget-error' : 'px-3 text-[12px]'}>{error}</p>
+        <p className={isWidget ? 'widget-error' : 'px-3 text-[12px]'}>
+          {error}
+        </p>
       )}
       {notice && (
         <p className={isWidget ? 'widget-notice-banner' : 'px-3 text-[12px]'}>
@@ -260,9 +262,7 @@ export function UserSettingsPopover({
       )}
 
       {showLanguagePicker && (
-        <div
-          className={isWidget ? 'widget-settings-group' : 'px-3 pt-1 pb-2'}
-        >
+        <div className={isWidget ? 'widget-settings-group' : 'px-3 pt-1 pb-2'}>
           <label
             htmlFor="settings-language"
             className={
@@ -375,9 +375,7 @@ export function UserSettingsPopover({
             role="alertdialog"
             aria-label={t.deleteTitle}
           >
-            <h3
-              className={isWidget ? undefined : 'text-[14px] font-semibold'}
-            >
+            <h3 className={isWidget ? undefined : 'text-[14px] font-semibold'}>
               {t.deleteTitle}
             </h3>
             <p

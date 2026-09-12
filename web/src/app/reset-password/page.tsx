@@ -45,7 +45,10 @@ function ResetPasswordContent() {
           </div>
         )}
         <div>
-          <label htmlFor="password" className="mb-1.5 block text-[12.5px] font-semibold">
+          <label
+            htmlFor="password"
+            className="mb-1.5 block text-[12.5px] font-semibold"
+          >
             New password
           </label>
           <Input

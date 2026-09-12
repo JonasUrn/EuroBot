@@ -1,69 +1,81 @@
-# CI workflows — all currently DISABLED
+# CI workflows
 
-Every workflow in this directory is switched off. Nothing runs on push, on pull
-request, or on manual dispatch.
+Checks run on every branch. Deploys run on `main`. Three legacy workflows are
+still switched off.
 
-## How they are disabled
+## Active
 
-Two changes per file, both deliberately reversible:
+| Workflow | Runs on | What |
+| --- | --- | --- |
+| `api-lint.yml` | push (any branch), PR, `workflow_call` | Ruff check + format check on `api/app` and `api/tests` |
+| `api-test.yml` | push (any branch), PR, `workflow_call` | pytest against a `mongo:7` service container |
+| `web-lint.yml` | push (any branch), PR, `workflow_call` | ESLint + Prettier on `web/src` |
+| `landing-page-lint.yml` | push (any branch), PR, `workflow_call` | Same for `landing-page/src` |
+| `web-build.yml` | push (any branch), PR, `workflow_call` | `next build` for both frontends, plus the widget bundle |
+| `deploy.yml` | push to `main` | Calls all five above, builds three images to GHCR, restarts the stack on the Hetzner VM |
 
-1. **`if: false` on every job.** This is the actual off-switch. A job with
-   `if: false` is always skipped, even via *Run workflow* in the Actions tab.
-2. **Triggers reduced to `workflow_dispatch:`.** Without this the workflows
-   would still be *evaluated* on every push and appear as skipped runs, which
-   makes the Actions tab noisy.
+Each check has a `paths:` filter so it stays quiet on commits that cannot
+affect it. `deploy.yml` invokes them through `workflow_call` instead, and a
+called workflow ignores path filters, so a production deploy always runs the
+complete set no matter which directories the merge touched.
 
-Each file's header comment records its original triggers verbatim, so
-re-enabling is a copy-paste rather than an archaeology exercise.
+There are still **no frontend tests**. `make test-web` prints a notice rather
+than running anything, so `next build` is the only automated signal that either
+Next.js app compiles. A green pipeline says nothing about whether the UI works.
 
-## Why disabled rather than deleted
+## What deploy.yml needs
 
-These pipelines target the old three-repo setup — Azure Web App
-`cs-support-bot-api`, Docker Hub `cs-support-bot`, a Hetzner VPS. That
-deployment story needs a deliberate decision in the monorepo world, not an
-accidental one triggered by the first push to `main`.
+Repository secrets, under Settings, Secrets and variables, Actions:
 
-## They have been repaired for the monorepo
+| Secret | Value |
+| --- | --- |
+| `HETZNER_HOST` | VM address |
+| `HETZNER_USER` | SSH user, must be in the `docker` group |
+| `HETZNER_SSH_PRIVATE_KEY` | private half of a key in that user's `authorized_keys` |
+| `HETZNER_DEPLOY_PATH` | directory on the VM holding `docker-compose.prod.yml`, `Caddyfile` and `.env` |
+| `GHCR_TOKEN` | personal access token with `read:packages`, for the VM-side `docker login` |
 
-The move from three repo roots to `api/` + `web/` + `landing-page/` broke every
-path in every workflow. Rather than leave landmines for whoever re-enables
-them, the paths were fixed *while* disabled:
+Repository variables, same page, Variables tab:
 
-- `defaults.run.working-directory` set to `api`, `web`, or `landing-page`.
-- Path filters re-prefixed (`app/**` → `api/app/**`, and so on) — recorded in
-  each header comment.
-- `cache-dependency-path` re-pointed (`api/requirements.txt`,
-  `web/package-lock.json`, `landing-page/package-lock.json`).
-- `docker/build-push-action` given `context: ./api`. This one is easy to miss:
-  `defaults.run.working-directory` applies only to `run:` steps, **not** to
-  `uses:` actions.
+| Variable | Value |
+| --- | --- |
+| `API_DOMAIN` | `api.<domain>` |
+| `ADMIN_DOMAIN` | `admin.<domain>` |
 
-None of this has been executed, so treat it as carefully-reasoned but unproven.
+Both variables are baked into the browser bundle at image build time and cannot
+be changed afterwards without a rebuild.
 
-## Re-enabling
+On the VM, once: create the deploy directory, copy `api/docker-compose.prod.yml`,
+`api/Caddyfile` and `api/production.env.example` into it, then
+`cp production.env.example .env && chmod 600 .env` and fill it in. Create the
+Mongo users as described in `docs/ops/audit-log-mongo-roles.md`.
 
-1. Pick a workflow and read its header comment.
-2. Restore the original `on:` block (using the monorepo-corrected paths shown).
-3. Delete the `if: false` line from **every** job in the file. Jobs wired with
-   `needs:` will not run if any upstream job is still gated.
-4. Confirm the required secrets still exist in repo settings — the old repos'
-   secrets did **not** travel here. At minimum: `DOCKERHUB_USERNAME`,
-   `DOCKERHUB_TOKEN`, `AZURE_WEBAPP_PUBLISH_PROFILE`, `AZURE_CREDENTIALS`,
-   `HETZNER_HOST`, `HETZNER_USER`, `HETZNER_SSH_PRIVATE_KEY`,
-   `HETZNER_DEPLOY_PATH`, `RENDER_DEPLOY_HOOK`.
+Set the three GHCR packages to **private**. The API image carries no personal
+data, but a public package publishes the whole source tree.
 
-## Known issues to resolve before re-enabling deploys
+## Deploy notes
 
-- **`api-deploy-hetzner.yml` has a server-side dependency.** Its SSH script runs
-  `cd $HETZNER_DEPLOY_PATH && docker compose -f docker-compose.yml ...`.
-  `docker-compose.yml` now lives at `api/`, so the `HETZNER_DEPLOY_PATH` secret
-  must be updated to point at `<checkout>/api`. Also, `api/docker-compose.yml`
-  now sets `name: eurobot`, so the first post-migration run creates a *new*
-  Compose project on that host instead of updating the existing containers.
-- **`api-deploy-azure.yml` contains a hardcoded `FERNET_KEY`.** It is a
-  throwaway CI test fixture rather than a production secret, but it should
-  become a runtime-generated value.
-- **`landing-page-lint.yml` has never run.** It is new in the monorepo.
-- **No workflow builds either frontend.** `next build` was never in CI for
-  `web` or `landing-page`, so a broken production build would not be caught.
-  Worth adding when these come back on.
+- It uses `api/docker-compose.prod.yml`, never `api/docker-compose.yml`. The
+  development file publishes Mongo on `0.0.0.0:27017` and Chroma on
+  `0.0.0.0:8001` with no authentication, which on a public VM is an open
+  database. The old `api-deploy-hetzner.yml` pulled exactly that file; it has
+  been deleted rather than repaired.
+- `docker-compose.prod.yml` sets `name: eurobot`, so the first run creates a
+  fresh Compose project rather than adopting containers from any older deploy.
+- Images are pinned to the commit SHA, not `:latest`, so restarting later
+  brings back the same code rather than whatever has been pushed since.
+- Docker writes iptables rules directly and bypasses `ufw`, so the firewall
+  alone does not prove the database ports are shut. Verify from off the host,
+  as described in `docs/compliance/production-network.md`.
+
+## Still disabled
+
+`api-docker-image.yml`, `api-deploy-azure.yml` and
+`api-copilot-setup-steps.yml` target the retired Azure Web App / Docker Hub /
+Render setup. Each has `if: false` on every job and `on: workflow_dispatch:`
+only, so nothing runs, including manual dispatch. Their header comments record
+the original triggers with monorepo-corrected paths.
+
+Delete them once the Hetzner deploy has proven itself. Before reusing either
+deploy file, note that `api-deploy-azure.yml` still carries a hardcoded
+`FERNET_KEY` as a CI fixture, which should become a generated value.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Consistent EuroBot database backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/eurobot/hetzner-backup.py
+UMask=0077
+TimeoutStartSec=30min

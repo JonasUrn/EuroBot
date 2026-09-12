@@ -83,7 +83,9 @@ export function NotificationBell({
     setOpen(next);
     if (next && unread > 0) {
       setUnread(0);
-      setItems((current) => current.map((item) => ({ ...item, is_read: true })));
+      setItems((current) =>
+        current.map((item) => ({ ...item, is_read: true }))
+      );
       // Optimistic: the badge clearing is what the reader cares about, and a
       // failed write only means it comes back on the next load.
       await notificationsApi.markAllRead().catch(() => {});
@@ -99,7 +101,9 @@ export function NotificationBell({
   return (
     <div className="relative">
       <IconButton
-        label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
+        label={
+          unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'
+        }
         size="sm"
         onClick={() => void handleToggle()}
         icon={

@@ -17,8 +17,9 @@ interface UseOrgConversationEventsProps {
   /**
    * The socket has always carried `notification` events; nothing listened,
    * so the dashboard polled `status=open` every 60 seconds instead. The
-   * server only sends a notification to the staff member it is addressed to,
-   * so no client-side filtering is needed.
+   * server sends a notification only to the staff member it is addressed to
+   * -- it goes out on a user-keyed channel, not the enterprise one -- so no
+   * client-side filtering is needed.
    */
   onNotification?: (notification: Notification) => void;
 }

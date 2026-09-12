@@ -1,0 +1,11 @@
+# Use before DNS is ready. Access these listeners through an SSH tunnel only.
+services:
+  api:
+    ports:
+      - "127.0.0.1:8000:80"
+  web:
+    ports:
+      - "127.0.0.1:3000:3000"
+  landing:
+    ports:
+      - "127.0.0.1:3001:3001"

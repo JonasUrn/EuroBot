@@ -1,19 +1,16 @@
-# ============================================================================
-# DISABLED - see .github/workflows/README.md
-#
-# Original triggers:
-#   on:
-#     push:         { branches: [main] }
-#     pull_request: { branches: [main] }
-#     workflow_dispatch:
-#
-# To re-enable: restore the block above and delete the `if: false` line.
-# Consider adding `paths: [api/**]` so backend lint does not fire on
-# frontend-only commits.
-# ============================================================================
 name: API Lint
 
 on:
+  push:
+    branches: ["**"]
+    paths:
+      - "api/**"
+      - ".github/workflows/api-lint.yml"
+  pull_request:
+    paths:
+      - "api/**"
+      - ".github/workflows/api-lint.yml"
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -22,7 +19,6 @@ defaults:
 
 jobs:
   lint:
-    if: false
     name: Ruff
     runs-on: ubuntu-latest
 

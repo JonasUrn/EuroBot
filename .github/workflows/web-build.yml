@@ -1,0 +1,54 @@
+name: Frontend Build
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "web/**"
+      - "landing-page/**"
+      - ".github/workflows/web-build.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "landing-page/**"
+      - ".github/workflows/web-build.yml"
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: next build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web, landing-page]
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build embeddable widget
+        if: matrix.app == 'web'
+        run: npm run build:widget
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
+          NEXT_PUBLIC_ADMIN_HOST: admin.example.invalid

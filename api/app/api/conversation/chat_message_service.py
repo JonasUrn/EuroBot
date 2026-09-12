@@ -313,6 +313,7 @@ class ChatMessageService:
                 role=MessageRole.ASSISTANT,
                 content=content,
                 response_type=response_type,
+                answer_type=answer_type,
                 total_tokens=None,
             )
             handoff_event = json.dumps(
@@ -340,6 +341,7 @@ class ChatMessageService:
                 role=MessageRole.ASSISTANT,
                 content=content,
                 response_type=response_type,
+                answer_type=answer_type,
                 total_tokens=None,
             )
             handoff_event = json.dumps(
@@ -440,6 +442,7 @@ class ChatMessageService:
                     role=MessageRole.ASSISTANT,
                     content=content,
                     response_type=response_type,
+                    answer_type=answer_type,
                     total_tokens=None,
                     sources=[],
                 )
@@ -544,6 +547,7 @@ class ChatMessageService:
                 role=MessageRole.ASSISTANT,
                 content=attributed_response,
                 response_type=AssistantResponseType(response_type),
+                answer_type=answer_type,
                 total_tokens=total_tokens,
                 sources=attributed_sources,
             )
@@ -576,6 +580,7 @@ class ChatMessageService:
                     role=MessageRole.ASSISTANT,
                     content=fallback_content,
                     response_type=AssistantResponseType.NOT_ANSWERED,
+                    answer_type=AnswerType.FALLBACK_NOTICE,
                     total_tokens=None,
                     sources=[],
                 )
@@ -603,6 +608,7 @@ class ChatMessageService:
                 role=MessageRole.ASSISTANT,
                 content=content,
                 response_type=response_type,
+                answer_type=answer_type,
                 total_tokens=None,
                 sources=[],
             )
@@ -750,6 +756,7 @@ class ChatMessageService:
         role: MessageRole,
         content: str,
         response_type: AssistantResponseType | None = None,
+        answer_type: AnswerType | None = None,
         total_tokens: int | None = None,
         sources: list[SourceReference] | None = None,
     ) -> dict:
@@ -760,6 +767,11 @@ class ChatMessageService:
             "role": role.value,
             "content": content,
             "response_type": response_type.value if response_type else None,
+            # Persisted rather than derived at read time: NOT_ANSWERED covers
+            # both "shall I fetch a person?" and the AI-only fallback notice,
+            # and only the latter must not pop the handoff modal. Deriving it
+            # from response_type collapses the two on history reload.
+            "answer_type": answer_type.value if answer_type else None,
             "total_tokens": total_tokens,
             "model_provider": (
                 config["model_provider"] if role == MessageRole.ASSISTANT else None
@@ -1130,6 +1142,11 @@ class ChatMessageService:
             user_id=data["user_id"],
             enterprise_id=data["enterprise_id"],
             mode=ConversationMode(data.get("mode", ConversationMode.CUSTOMER.value)),
+            # Broadcast on every customer message, and the agent inbox replaces
+            # its stored conversation wholesale from this payload. Omitting the
+            # language lets the model default ("en") overwrite the real one, so
+            # the inbox language badge flips to English mid-conversation.
+            language=normalize_language(data.get("language")),
             creator_email=data.get("creator_email"),
             title=data.get("title"),
             status=ConversationStatus(data["status"]),
@@ -1165,7 +1182,12 @@ class ChatMessageService:
         if data.get("response_type"):
             response_type = AssistantResponseType(data["response_type"])
         answer_type = None
-        if response_type == AssistantResponseType.NOT_ANSWERED:
+        if data.get("answer_type"):
+            answer_type = AnswerType(data["answer_type"])
+        # Messages stored before answer_type was persisted have to be derived,
+        # and NOT_ANSWERED is ambiguous there. Handoff proposal is the safe
+        # reading: an org that never had AI-only mode on wrote none of these.
+        elif response_type == AssistantResponseType.NOT_ANSWERED:
             answer_type = AnswerType.HANDOFF_PROPOSAL
         elif response_type in (
             AssistantResponseType.ANSWERED,

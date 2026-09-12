@@ -49,7 +49,10 @@ export default function ForgotPasswordPage() {
           </div>
         )}
         <div>
-          <label htmlFor="email" className="mb-1.5 block text-[12.5px] font-semibold">
+          <label
+            htmlFor="email"
+            className="mb-1.5 block text-[12.5px] font-semibold"
+          >
             Email
           </label>
           <Input

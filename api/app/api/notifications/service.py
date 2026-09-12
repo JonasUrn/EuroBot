@@ -3,8 +3,8 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from app.api.conversation.enterprise_events_manager import (
-    manager as enterprise_events_manager,
+from app.api.conversation.user_events_manager import (
+    manager as user_events_manager,
 )
 from app.api.notifications.models import (
     NotificationListResponse,
@@ -55,12 +55,16 @@ class NotificationService:
         ]
         created = await self.repository.create_many(docs)
         for doc in created:
-            await enterprise_events_manager.broadcast(
+            # One document per staff member, each delivered only to its own
+            # recipient. Broadcasting these enterprise-wide gave every agent N
+            # copies for N staff and leaked the message preview to people who
+            # are not on the conversation.
+            await user_events_manager.broadcast(
                 {
                     "type": "notification",
                     "notification": self._to_response(doc).model_dump(mode="json"),
                 },
-                enterprise_id,
+                doc["user_id"],
             )
 
     async def notify_user(
@@ -82,12 +86,12 @@ class NotificationService:
             "created_at": now,
         }
         created = await self.repository.create(doc)
-        await enterprise_events_manager.broadcast(
+        await user_events_manager.broadcast(
             {
                 "type": "notification",
                 "notification": self._to_response(created).model_dump(mode="json"),
             },
-            enterprise_id,
+            user_id,
         )
 
     async def list_for_user(

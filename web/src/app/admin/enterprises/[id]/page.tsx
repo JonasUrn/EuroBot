@@ -134,8 +134,8 @@ function EnterpriseDetailContent() {
             </h3>
             <p className="mt-1.5 mb-3.5 text-[12.5px] leading-[1.6] text-[var(--fg-muted)]">
               Deleting removes this workspace and everything scoped to it —
-              people, conversations, messages, documents, embeddings, tokens
-              and settings. Signup codes are kept for the audit trail.
+              people, conversations, messages, documents, embeddings, tokens and
+              settings. Signup codes are kept for the audit trail.
             </p>
             <Button
               type="button"

@@ -28,6 +28,10 @@ services:
     # until a rebuild. The Dockerfile CMD is left untouched so production images
     # are unaffected.
     command: uvicorn app.main:app --host 0.0.0.0 --port 80 --reload
+    # Dev-only, and paired with the bind mount below. The image runs as an
+    # unprivileged user; against a mounted source tree that user usually cannot
+    # write __pycache__, which makes reloads noisy for no benefit locally.
+    user: root
     volumes:
       - .:/code
     depends_on:

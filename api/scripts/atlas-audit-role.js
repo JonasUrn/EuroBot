@@ -50,13 +50,16 @@ auditDb.createRole({
   roles: [],
 });
 
-auditDb.createUser({
+// The user lives in `admin`, not in AUDIT_DB, because the connection string
+// authenticates with ?authSource=admin. The role it holds is still defined in
+// AUDIT_DB and still grants only find + insert on the one collection.
+db.getSiblingDB("admin").createUser({
   user: "eurobot_audit",
   pwd: AUDIT_PASSWORD,
   roles: [{ role: "auditAppendOnly", db: AUDIT_DB }],
 });
 
-print("Created role auditAppendOnly and user eurobot_audit on " + AUDIT_DB);
+print("Created role auditAppendOnly on " + AUDIT_DB + " and user eurobot_audit on admin");
 print(
   "Set MONGODB_AUDIT_URI to a connection string for eurobot_audit, and make " +
     "sure the main application user has NO role on " +

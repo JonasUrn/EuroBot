@@ -1,6 +1,10 @@
 export type MessageRole = 'user' | 'assistant' | 'employee';
 export type ResponseType = 'answered' | 'neutral' | 'not_answered' | null;
-export type AnswerType = 'answer' | 'handoff_proposal' | null;
+export type AnswerType =
+  | 'answer'
+  | 'handoff_proposal'
+  | 'fallback_notice'
+  | null;
 
 export interface ChatMessage {
   id: string;

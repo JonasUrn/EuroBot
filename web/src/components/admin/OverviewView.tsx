@@ -154,9 +154,7 @@ export function OverviewView({
   const longestWait = urgent.length
     ? waitLabel(urgent[urgent.length - 1].last_user_message_at)
     : null;
-  const mine = urgent.filter(
-    (c) => c.assigned_employee_id === user?.id
-  ).length;
+  const mine = urgent.filter((c) => c.assigned_employee_id === user?.id).length;
 
   if (isLoading) {
     return (
@@ -196,7 +194,11 @@ export function OverviewView({
           <StatCard
             label="With an agent"
             value={counts.withAgent}
-            chip={mine > 0 ? `${mine} ${mine === 1 ? 'is' : 'are'} yours` : 'None yours'}
+            chip={
+              mine > 0
+                ? `${mine} ${mine === 1 ? 'is' : 'are'} yours`
+                : 'None yours'
+            }
             chipVariant="indigo"
           />
           <StatCard
@@ -275,7 +277,9 @@ export function OverviewView({
                   status={domains.length > 0 ? 'online' : 'offline'}
                 />
                 <h2 className="text-[15px] font-semibold">
-                  {domains.length > 0 ? 'Chat is live' : 'Chat is not installed'}
+                  {domains.length > 0
+                    ? 'Chat is live'
+                    : 'Chat is not installed'}
                 </h2>
               </div>
               <p className="mt-2 text-[13px] leading-[1.6] text-[var(--fg-muted)]">
