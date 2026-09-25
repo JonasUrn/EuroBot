@@ -18,13 +18,15 @@ export function WaitlistForm() {
 
     if (!email.trim()) {
       setStatus('error');
-      setMessage('Please enter your email address.');
+      setMessage('Enter your email address to join.');
       return;
     }
 
     if (!consent) {
       setStatus('error');
-      setMessage('Please agree to receive marketing emails.');
+      setMessage(
+        'Tick the box to join. We only use your email for early-access updates.'
+      );
       return;
     }
 
@@ -50,7 +52,9 @@ export function WaitlistForm() {
       }
     } catch {
       setStatus('error');
-      setMessage('Something went wrong. Please try again.');
+      setMessage(
+        'Could not reach the server. Check your connection and try again.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -64,12 +68,12 @@ export function WaitlistForm() {
           placeholder="you@company.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="flex-1"
+          className="flex-1 py-3 text-[14px]"
           aria-label="Email address"
         />
         <Button
           type="submit"
-          size="md"
+          size="lg"
           isLoading={isLoading}
           className="shrink-0"
         >
@@ -81,12 +85,13 @@ export function WaitlistForm() {
           id="marketing-consent"
           checked={consent}
           onChange={(e) => setConsent(e.target.checked)}
-          label="I agree to receive marketing emails and updates about Flowabot."
+          label="Email me about EuroBot early access and product updates."
         />
       </div>
       {message && (
         <p
-          className={`mt-3 text-sm ${status === 'success' ? 'text-green-400' : 'text-red-400'}`}
+          role="status"
+          className={`mt-3 text-[12.5px] ${status === 'success' ? 'text-[var(--sage-deep)]' : 'text-[var(--clay-deep)]'}`}
         >
           {message}
         </p>

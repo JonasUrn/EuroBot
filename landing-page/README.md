@@ -1,6 +1,6 @@
 # landing-page — EuroBot marketing site
 
-Public marketing site for Flowabot, with a Supabase-backed waitlist form. Part
+Public marketing site for EuroBot, with a Supabase-backed waitlist form. Part
 of the [EuroBot monorepo](../README.md).
 
 Runs on **http://localhost:3001**.
@@ -58,9 +58,21 @@ this was its own repository; worth an explicit decision rather than assuming it
 was designed that way.
 
 Tailwind v4 — there is no `tailwind.config.js`. The theme lives in
-`src/app/globals.css` under `@theme inline`, and its palette intentionally
-mirrors `web/`. If you restyle one, check the other.
+`src/app/globals.css` under `@theme inline`, and its palette, fonts (Plus
+Jakarta Sans, IBM Plex Mono) and `Button`/`Input` styling intentionally mirror
+`web/`. If you restyle one, check the other. The Open Graph image is generated
+by `src/app/opengraph-image.tsx`, not a static PNG.
 
-SEO assets (`public/robots.txt`, `public/sitemap.xml`, and the JSON-LD in
+**Marketing claims are compliance-relevant.** `DataPractices.tsx` and the
+widget preview in `Hero.tsx` state what the product does with personal data.
+Each claim is annotated with the code or infrastructure that backs it. Do not
+add "GDPR compliant", "AI Act compliant", "certified" or "data never leaves the
+EU" — none is backed (model inference goes to an external provider whose EU
+residency is not yet confirmed; see `docs/compliance/openai-eu-residency.md`).
+If a backing control changes — for example, masking or retention is turned off
+— the copy must change with it.
+
+The product name is EuroBot, but the domain is still `flowabot.com`. SEO assets
+(`public/robots.txt`, `public/sitemap.xml`, and the metadata and JSON-LD in
 `src/app/layout.tsx`) hardcode `https://flowabot.com`. `sitemap.xml` also has a
 static `<lastmod>` that will silently go stale.

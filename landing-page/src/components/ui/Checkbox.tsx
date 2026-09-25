@@ -15,14 +15,14 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
     return (
       <label
         htmlFor={id}
-        className="flex cursor-pointer items-start gap-2 text-sm text-foreground-muted"
+        className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-[1.5] text-[var(--fg-muted)]"
       >
         <input
           ref={ref}
           id={id}
           type="checkbox"
           className={cn(
-            'mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border bg-background-secondary accent-primary',
+            'mt-px h-4 w-4 shrink-0 cursor-pointer rounded accent-[var(--fg)]',
             className
           )}
           {...props}

@@ -2,19 +2,16 @@ import { WaitlistForm } from '@/components/forms/WaitlistForm';
 
 export function WaitlistCTA() {
   return (
-    <section id="waitlist" className="scroll-mt-20 px-6 py-24">
-      <div className="relative mx-auto max-w-3xl text-center">
-        {/* Subtle background glow */}
-        <div className="pointer-events-none absolute inset-0 -z-10 mx-auto h-full w-full rounded-full bg-[#5f66f8]/5 blur-[80px]" />
-
-        <h2 className="mb-4 text-3xl font-bold text-foreground md:text-4xl">
-          Be the First to Try <span className="text-primary">Flowabot</span>
+    <section id="waitlist" className="scroll-mt-20 px-4 pb-24 sm:px-6">
+      <div className="mx-auto max-w-6xl rounded-[22px] border border-[var(--border-soft)] bg-[var(--bg-header)] px-6 py-12 sm:px-12 sm:py-16">
+        <h2 className="max-w-[20ch] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[36px]">
+          Get early access to EuroBot
         </h2>
-        <p className="mx-auto mb-10 max-w-xl text-foreground-muted">
-          Join the waitlist to get early access when we launch. We&apos;ll keep
-          you updated on our progress.
+        <p className="mt-4 max-w-[52ch] text-[15px] leading-[1.65] text-[var(--fg-muted)]">
+          We’re letting small support teams in a few at a time. Leave your email
+          and we’ll write when there’s a place for you.
         </p>
-        <div className="flex justify-center">
+        <div className="mt-8">
           <WaitlistForm />
         </div>
       </div>
