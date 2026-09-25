@@ -1,22 +1,26 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+const jakarta = Plus_Jakarta_Sans({
+  variable: '--font-jakarta',
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const plexMono = IBM_Plex_Mono({
+  variable: '--font-plex-mono',
   subsets: ['latin'],
+  weight: ['400', '500'],
 });
+
+const DESCRIPTION =
+  'EuroBot answers customer questions from your own documents and passes the rest to your team. Hosted in Germany. Join the waitlist.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://flowabot.com'),
-  title: 'Flowabot — AI-Powered Customer Support',
-  description:
-    'Flowabot automates customer support with AI that learns from your knowledge base and seamlessly hands off to human agents when needed. Join the waitlist.',
+  title: 'EuroBot — AI customer support for small teams',
+  description: DESCRIPTION,
   alternates: {
     canonical: 'https://flowabot.com',
   },
@@ -38,28 +42,17 @@ export const metadata: Metadata = {
     apple: '/apple-touch-icon.png',
   },
   openGraph: {
-    title: 'Flowabot — AI-Powered Customer Support',
-    description:
-      'Automate support with AI that learns. Seamless human handoff. Join the waitlist.',
+    title: 'EuroBot — AI customer support for small teams',
+    description: DESCRIPTION,
     type: 'website',
     url: 'https://flowabot.com',
-    siteName: 'Flowabot',
+    siteName: 'EuroBot',
     locale: 'en_US',
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'Flowabot — AI-Powered Customer Support',
-      },
-    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Flowabot — AI-Powered Customer Support',
-    description:
-      'Automate support with AI that learns. Seamless human handoff. Join the waitlist.',
-    images: ['/og-image.png'],
+    title: 'EuroBot — AI customer support for small teams',
+    description: DESCRIPTION,
   },
 };
 
@@ -69,7 +62,7 @@ const jsonLd = {
     {
       '@type': 'Organization',
       '@id': 'https://flowabot.com/#organization',
-      name: 'Flowabot',
+      name: 'EuroBot',
       url: 'https://flowabot.com',
       logo: {
         '@type': 'ImageObject',
@@ -80,15 +73,15 @@ const jsonLd = {
       '@type': 'WebSite',
       '@id': 'https://flowabot.com/#website',
       url: 'https://flowabot.com',
-      name: 'Flowabot',
+      name: 'EuroBot',
       publisher: { '@id': 'https://flowabot.com/#organization' },
     },
     {
       '@type': 'SoftwareApplication',
-      name: 'Flowabot',
+      name: 'EuroBot',
       applicationCategory: 'BusinessApplication',
       description:
-        'AI-powered customer support that automates answers from your knowledge base with seamless human handoff and continuous learning.',
+        'AI customer support that answers from your knowledge base and hands the rest to your team.',
       operatingSystem: 'Web',
       url: 'https://flowabot.com',
       offers: {
@@ -116,9 +109,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${jakarta.variable} ${plexMono.variable} antialiased`}>
         {children}
       </body>
     </html>

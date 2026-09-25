@@ -1,51 +1,92 @@
 import { WaitlistForm } from '@/components/forms/WaitlistForm';
 
+/**
+ * A static picture of the embeddable widget. Every detail in it is something
+ * the product does today — the disclosure strip is copied from
+ * web/src/widget/WidgetShell.tsx, and the masked line shows the placeholder
+ * format produced by api/app/api/pii/masker.py. Names are deliberately not
+ * masked in the example: name detection (PII_NER_ENABLED) is off in production.
+ * Keep it that way — this preview is a claim.
+ */
+function WidgetPreview() {
+  return (
+    <div className="w-full max-w-[400px] overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--bg-raised)] shadow-[var(--shadow-float)]">
+      <div className="flex items-center gap-3 border-b border-[var(--border-soft)] px-5 py-4">
+        <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--fg)] text-[12px] font-bold text-[var(--fg-inverse)]">
+          E
+        </div>
+        <div>
+          <p className="text-[13.5px] font-semibold">AI Assistant</p>
+          <p className="flex items-center gap-1.5 text-[11.5px] text-[var(--fg-subtle)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--sage-dot)]" />
+            Answers from Northwind Bikes&apos; help docs
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 bg-[var(--indigo-tint)] px-5 py-2 text-[12px] font-medium text-[var(--indigo-deep)]">
+        <span>You&apos;re chatting with an AI assistant</span>
+        <span className="shrink-0 rounded-lg border border-[var(--indigo)]/25 px-2 py-0.5 text-[11.5px] whitespace-nowrap">
+          Talk to a human
+        </span>
+      </div>
+
+      <div className="space-y-3 bg-[var(--bg-sunken)] px-5 py-5">
+        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--fg)] px-3.5 py-2.5 text-[13px] leading-[1.5] text-[var(--fg-inverse)]">
+          Hi, my frame arrived cracked. You can reach me at ana.k@example.eu or
+          +370 612 34567.
+        </div>
+        <div className="animate-eb-fade eb-delay-1 max-w-[85%] rounded-2xl rounded-bl-md border border-[var(--border)] bg-[var(--bg-raised)] px-3.5 py-2.5 text-[13px] leading-[1.5]">
+          Sorry about that. Frames damaged in transit are replaced free within
+          30 days. I&apos;ve passed this to the team, and they&apos;ll email you
+          at ana.k@example.eu.
+        </div>
+      </div>
+
+      <div className="animate-eb-fade eb-delay-2 border-t border-dashed border-[var(--border-strong)] px-5 py-4">
+        <p className="text-[11.5px] font-semibold text-[var(--fg-muted)]">
+          What the AI model received
+        </p>
+        <p className="mt-1.5 font-mono text-[11.5px] leading-[1.6] text-[var(--fg-subtle)]">
+          Hi, my frame arrived cracked. You can reach me at{' '}
+          <span className="rounded bg-[var(--amber)] px-1 text-[var(--amber-deep)]">
+            {'{Email_1}'}
+          </span>{' '}
+          or{' '}
+          <span className="rounded bg-[var(--amber)] px-1 text-[var(--amber-deep)]">
+            {'{Phone_1}'}
+          </span>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function Hero() {
   return (
-    <section className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 pt-32 pb-20">
-      {/* Decorative gradient blurs */}
-      <div className="pointer-events-none absolute top-20 right-[-10%] h-[500px] w-[500px] rounded-full bg-[#5f66f8]/20 blur-[120px]" />
-      <div className="pointer-events-none absolute bottom-10 left-[-10%] h-[400px] w-[400px] rounded-full bg-[#5864f2]/15 blur-[100px]" />
-
-      <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center text-center">
-        {/* Coming Soon badge */}
-        <div className="animate-fade-in-up mb-6 inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary-light">
-          <svg
-            className="mr-2 h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 6v6l4 2"
-            />
-            <circle cx="12" cy="12" r="10" />
-          </svg>
-          Coming Soon
+    <section className="px-4 pt-28 pb-20 sm:px-6 md:pt-36 md:pb-28">
+      <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
+        <div>
+          <p className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-raised)] px-3 py-1 text-[12px] font-medium text-[var(--fg-muted)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--amber-deep)]" />
+            Early access opening soon
+          </p>
+          <h1 className="mt-6 max-w-[16ch] text-[40px] leading-[1.08] font-semibold tracking-[-0.03em] text-balance sm:text-[52px] lg:text-[60px]">
+            Your bot answers the easy nine out of ten. You keep the tenth.
+          </h1>
+          <p className="mt-6 max-w-[52ch] text-[16px] leading-[1.65] text-[var(--fg-muted)] sm:text-[17px]">
+            EuroBot answers customer questions from your own help docs, and
+            hands anything it can&apos;t finish to your team&apos;s inbox. It
+            runs on servers in Germany.
+          </p>
+          <div className="mt-9">
+            <WaitlistForm />
+          </div>
         </div>
 
-        {/* Headline */}
-        <h1 className="animate-fade-in-up mb-6 text-4xl font-bold leading-tight tracking-tight text-foreground md:text-5xl lg:text-6xl">
-          Customer Support{' '}
-          <span className="bg-gradient-to-r from-[#5f66f8] to-[#818cf8] bg-clip-text text-transparent">
-            That Learns
-          </span>{' '}
-          and Grows With You
-        </h1>
-
-        {/* Subheadline */}
-        <p className="animate-fade-in-up-delay mb-10 max-w-2xl text-lg text-foreground-muted md:text-xl">
-          Flowabot automates customer support with AI trained on your knowledge
-          base. When AI can&apos;t answer, it seamlessly hands off to your team
-          — and learns from every interaction.
-        </p>
-
-        {/* Waitlist form */}
-        <div className="animate-fade-in-up-delay-2 flex w-full justify-center">
-          <WaitlistForm />
+        <div className="flex justify-center lg:justify-end">
+          <WidgetPreview />
         </div>
       </div>
     </section>

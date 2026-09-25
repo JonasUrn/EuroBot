@@ -1,64 +1,38 @@
-import Image from 'next/image';
+import { BrandMark } from './BrandMark';
 
-const productLinks = [
+const links = [
   { label: 'Features', href: '#features' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Join Waitlist', href: '#waitlist' },
+  { label: 'How it works', href: '#how-it-works' },
+  { label: 'Your data', href: '#data' },
+  { label: 'Join the waitlist', href: '#waitlist' },
 ];
 
 export function Footer() {
   return (
-    <footer className="border-t border-border px-6 pt-16 pb-8">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-12 flex flex-col justify-between gap-10 md:flex-row">
-          {/* Brand */}
-          <div className="max-w-xs">
-            <div className="mb-3 flex items-center gap-3">
-              <Image
-                src="/android-chrome-192x192.png"
-                alt="Flowabot"
-                width={36}
-                height={36}
-                className="h-9 w-9"
-              />
-              <span className="text-lg font-semibold text-foreground">
-                Flowabot
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-foreground-muted">
-              AI-powered customer support that learns from every interaction.
-            </p>
-          </div>
-
-          {/* Link columns */}
-          <div className="flex gap-16">
-            <div>
-              <h4 className="mb-3 text-sm font-semibold text-foreground">
-                Product
-              </h4>
-              <ul className="space-y-2">
-                {productLinks.map((link) => (
-                  <li key={link.label}>
-                    <a
-                      href={link.href}
-                      className="text-sm text-foreground-muted transition-colors hover:text-foreground"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Copyright */}
-        <div className="border-t border-border pt-6">
-          <p className="text-center text-xs text-foreground-muted">
-            &copy; {new Date().getFullYear()} Flowabot. All rights reserved.
+    <footer className="border-t border-[var(--border)] px-4 pt-12 pb-8 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-col justify-between gap-8 md:flex-row md:items-start">
+        <div className="max-w-xs">
+          <BrandMark />
+          <p className="mt-3 text-[13px] leading-[1.6] text-[var(--fg-muted)]">
+            AI customer support for small teams, hosted in Germany.
           </p>
         </div>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2">
+          {links.map((link) => (
+            <li key={link.href}>
+              <a
+                href={link.href}
+                className="text-[13px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
+      <p className="mx-auto mt-10 max-w-6xl text-[12px] text-[var(--fg-faint)]">
+        &copy; {new Date().getFullYear()} EuroBot
+      </p>
     </footer>
   );
 }
