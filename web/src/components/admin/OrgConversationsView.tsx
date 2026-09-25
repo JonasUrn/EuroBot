@@ -305,7 +305,10 @@ export function OrgConversationsView() {
       try {
         const updated = selectedConversation.assigned_employee_id
           ? await conversationsApi.reassign(selectedConversation.id, employeeId)
-          : await conversationsApi.assignTo(selectedConversation.id, employeeId);
+          : await conversationsApi.assignTo(
+              selectedConversation.id,
+              employeeId
+            );
         upsertConversation(updated);
         setSelectedConversation(updated);
       } catch {
@@ -395,8 +398,8 @@ export function OrgConversationsView() {
             Inbox
           </h1>
           <p className="mt-1.5 text-[13px] text-[var(--fg-subtle)]">
-            {total} conversation{total !== 1 ? 's' : ''} ·{' '}
-            {waitingCount} waiting for a human
+            {total} conversation{total !== 1 ? 's' : ''} · {waitingCount}{' '}
+            waiting for a human
           </p>
         </div>
         <Input
@@ -434,9 +437,7 @@ export function OrgConversationsView() {
                 <FilterChip
                   key={filter}
                   label={
-                    filter === 'all'
-                      ? 'All'
-                      : CONVERSATION_STATUS[filter].label
+                    filter === 'all' ? 'All' : CONVERSATION_STATUS[filter].label
                   }
                   dot={
                     filter === 'all'
@@ -499,9 +500,7 @@ export function OrgConversationsView() {
                     }}
                     className={cn(
                       'flex w-full cursor-pointer flex-col gap-1.5 border-b border-l-[3px] border-b-[var(--border-soft)] px-4 py-3.5 text-left transition-colors',
-                      isActive
-                        ? 'bg-[#FBF9F6]'
-                        : 'hover:bg-[var(--bg-sunken)]'
+                      isActive ? 'bg-[#FBF9F6]' : 'hover:bg-[var(--bg-sunken)]'
                     )}
                   >
                     <div className="flex items-center gap-2">

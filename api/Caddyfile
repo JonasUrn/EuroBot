@@ -17,3 +17,7 @@
 {$LANDING_DOMAIN} {
 	reverse_proxy landing:3001
 }
+
+www.{$LANDING_DOMAIN} {
+	redir https://{$LANDING_DOMAIN}{uri} permanent
+}

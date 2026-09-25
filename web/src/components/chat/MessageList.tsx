@@ -66,9 +66,7 @@ export function MessageList({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-5">
-      <div
-        className={compact ? 'px-4' : 'mx-auto max-w-[720px] px-5 md:px-6'}
-      >
+      <div className={compact ? 'px-4' : 'mx-auto max-w-[720px] px-5 md:px-6'}>
         {messages.map((message, index) => (
           <MessageBubble
             key={message.id}

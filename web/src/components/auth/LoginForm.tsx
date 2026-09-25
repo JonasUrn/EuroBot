@@ -124,7 +124,9 @@ export function LoginForm() {
       </div>
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-raised)] px-4.5 py-4">
-        <p className="text-[13.5px] font-semibold">Just here to ask something?</p>
+        <p className="text-[13.5px] font-semibold">
+          Just here to ask something?
+        </p>
         <p className="mt-1.5 mb-3 text-[12.5px] leading-[1.55] text-[var(--fg-muted)]">
           Customers get their own account — no company details needed.
         </p>

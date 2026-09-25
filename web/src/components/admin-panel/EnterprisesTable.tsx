@@ -110,7 +110,9 @@ export function EnterprisesTable({
                   {ent.id}
                 </span>
                 <span>
-                  <Badge variant={ent.plan_type === 'trial' ? 'amber' : 'indigo'}>
+                  <Badge
+                    variant={ent.plan_type === 'trial' ? 'amber' : 'indigo'}
+                  >
                     {ent.plan_type === 'trial' ? 'Trial' : 'Own key'}
                   </Badge>
                 </span>

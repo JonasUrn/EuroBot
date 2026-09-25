@@ -50,7 +50,9 @@ export function DocumentPreview({ document, onRemove }: DocumentPreviewProps) {
         setFullDocument(doc);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'That document could not be read.'
+          err instanceof Error
+            ? err.message
+            : 'That document could not be read.'
         );
       } finally {
         setIsLoading(false);

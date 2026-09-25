@@ -40,9 +40,7 @@ export function ConversationItem({
       onMouseLeave={() => setIsHovered(false)}
       className={cn(
         'group mb-0.5 flex cursor-pointer flex-col gap-1 rounded-xl px-3 py-2.5 transition-colors',
-        isActive
-          ? 'bg-[var(--indigo-tint)]'
-          : 'hover:bg-[var(--bg-sunken)]'
+        isActive ? 'bg-[var(--indigo-tint)]' : 'hover:bg-[var(--bg-sunken)]'
       )}
     >
       <div className="flex items-center gap-2">
